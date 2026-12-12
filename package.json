@@ -2,6 +2,7 @@
   "name": "atemstudio4k-control",
   "version": "0.1.0",
   "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "description": "Local PC and Q-SYS Core 24f control tools for Blackmagic ATEM Production Studio 4K.",
   "scripts": {

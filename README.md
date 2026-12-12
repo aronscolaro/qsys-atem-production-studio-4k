@@ -1,117 +1,48 @@
-# ATEM Production Studio 4K + Q-SYS Core 24f
+# ATEM Production Studio 4K for Q-SYS
 
-Plugin Q-SYS Designer 10.2 e utilitário de linha de comando para o Blackmagic Design ATEM Production Studio 4K.
+Control a Blackmagic Design ATEM Production Studio 4K directly from Q-SYS Designer 10.2 and a compatible Core. This repository includes the Control Suite, a simplified plugin and Control Script, and a local CLI.
 
-## PC
+## Install
 
-```powershell
+1. [Download the Control Suite plugin](https://github.com/aronscolaro/qsys-atem-production-studio-4k/releases/download/v1.4.4/ATEM_Production_Studio_4K_Control_Suite.qplugx).
+2. Install it in the Q-SYS Designer plugins folder and restart Designer.
+3. Add **Video → Blackmagic Design → ATEM Production Studio 4K Control Suite**.
+4. Open **Setup** and enter the switcher's IPv4 address before connecting. The default UDP port is 9910.
+
+Use the optional **Default Local IP** property to select a Core network interface in a multi-NIC installation. **Auto Connect** connects when a valid address is configured.
+
+## Control Suite
+
+- **Switcher** covers Program and Preview, Source IDs, Cut, Auto, transition styles and rates, Preview Transition, Fade To Black, DSK 1/2, AUX, and macros 1–10.
+- **Audio** exposes the classic mixer, including master, monitor gain/mute, and eight input gains and OFF/ON/AFV modes.
+- **Setup** shows connection status, Program/Preview feedback, and plugin information.
+
+Transition FPS defaults to 30. Fade To Black uses `seconds:frames`. Physical sources use IDs 1–8. Additional IDs include Color Bars (1000), Color 1/2 (2001/2002), Media Player 1/2 (3010/3020), and Program/Preview (10010/10011).
+
+## Other integration options
+
+- `qsys/ATEM_Production_Studio_4K_Control_Suite.qplug` is the editable source for the full plugin.
+- `qsys/ATEM_Production_Studio_4K.qplug` is the simplified plugin. It exposes Connect, IPv4, Program/Preview, Cut, Auto, and input labels.
+- `qsys/atem-basic.lua` runs in a Q-SYS Control Script. Add the matching Program/Preview, connection, and input label controls. `LocalIPAddress` is optional.
+
+## CLI and tests
+
+Use Node.js 20 or later and npm. Replace the example IPv4 address with the switcher address.
+
+~~~sh
 npm ci
-npm run atem -- status --ip 192.0.2.12
-```
-
-Substitua o IP de exemplo pelo endereço do switcher. Use `--ip` ou `ATEM_IP`.
-
-Defaults:
-- `ATEM_PORT=9910`
-- `ATEM_ME=0`
-
-## Q-SYS Plugin Control Suite
-
-Baixe o `.qplugx` em [Releases](https://github.com/aronscolaro/qsys-atem-production-studio-4k/releases/download/v1.4.4/ATEM_Production_Studio_4K_Control_Suite.qplugx) ou use `qsys/ATEM_Production_Studio_4K_Control_Suite.qplug` para o plugin completo do Q-SYS Designer 10.2.
-
-- Nome no Designer: `Video > Blackmagic Design > ATEM Production Studio 4K Control Suite`
-- Pretty name: `ATEM Production Studio 4K Control Suite 1.4.4`
-- Autores: Aron Scolaro, Jota Soares
-- Apoio: Nova_XD Technology Experience, AVXP Experience
-- Paginas: `Switcher`, `Audio`, `Setup`
-- `ATEM IP` abre em branco por padrao; preencha com o IPv4 do switcher.
-- `Default Local IP` existe so como propriedade avancada para Core com multiplas redes; nao ha controle visual de Local IP.
-
-Recursos do Control Suite:
-
-- Switcher: Program/Preview, Source ID, Cut, Auto, estilos e taxas de transicao, Preview Transition, Fade To Black, DSK 1/2, AUX e macros 1..10.
-- Os botoes Program e Preview mantem o estado selecionado e acompanham Cut, Auto e alteracoes feitas diretamente no ATEM.
-- `Fade To Black Rate` usa um slider horizontal e um campo no formato oficial `segundos:frames`, como `2:14`. A propriedade `Transition FPS` (padrao `30`) define quantos frames formam um segundo.
-- Audio classico: ganho master, ganho/mute do monitor e oito entradas com ganho e modos `OFF`, `ON` e `AFV`.
-- Setup: conexao, status, feedback de Program/Preview e informacoes do plugin.
-
-## Q-SYS Plugin Simples
-
-Use `qsys/ATEM_Production_Studio_4K.qplug` para o controlador basico, versao `1.3.1`, no Q-SYS Designer 10.2.
-
-O plugin cria os pinos automaticamente:
-
-- Inputs: `Connect`, `Preview1`..`Preview8`, `Program1`..`Program8`, `Cut`, `Auto`
-- Inputs/outputs de texto: `IPAddress`
-- Outputs: `Connected`, `Status`, `ProgramSource`, `PreviewSource`, `Input1Label`..`Input8Label`
-
-## Distribuicao QPLUGX
-
-O Control Suite pode ser gerado como `.qplugx` criptografado com a ferramenta oficial da Q-SYS:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\build-qplugx.ps1
-```
-
-O script baixa ou atualiza o `PluginEncryptionTool`, le a versao diretamente do `PluginInfo` e gera:
-
-- `release\ATEM_Production_Studio_4K_Control_Suite_<versao>.qplugx`
-- `release\SHA256SUMS.txt`
-
-O `.qplugx` pode ser instalado com duplo clique ou copiado para `Documents\QSC\Q-Sys Designer\Plugins`. A criptografia impede a leitura e alteracao direta do codigo, mas nao representa certificacao ou verificacao oficial do plugin pela Q-SYS.
-
-Propriedades no Inspector:
-
-- `Default ATEM IP`: deixe vazio para nao preencher o campo automaticamente
-- `Default Local IP`: deixe vazio, exceto se precisar prender o UDP em uma NIC/IP especifica do Core. Nao ha pino visivel de Local IP no plugin.
-- `ATEM Port`: padrao `9910`
-- `M/E`: padrao `0`
-- `Input Count`: padrao `8`
-- `Auto Connect`: inicia a conexao assim que o design roda
-
-Instalacao manual:
-
-1. Copie `qsys/ATEM_Production_Studio_4K.qplug` para a pasta de plugins do usuario do Q-SYS Designer.
-2. Reinicie o Q-SYS Designer.
-3. Adicione `Video > Blackmagic Design > ATEM Production Studio 4K` no design.
-4. Rode no Core 24f na mesma rede/VLAN do ATEM.
-
-Source IDs uteis neste ATEM:
-
-- `1`..`8`: entradas fisicas
-- `1000`: Color Bars
-- `2001`, `2002`: Color 1/2
-- `3010`, `3020`: fontes internas MP1/MP2
-- `10010`, `10011`: Program/Preview
-
-Topologia do ATEM Production Studio 4K:
-
-- 1 M/E, 1 upstream keyer, 2 downstream keyers, 1 AUX
-- audio mixer classico com 8 entradas fisicas + fontes internas
-- 1 multiviewer e 100 slots de macro
-- sem Fairlight, sem streaming/recording, sem SuperSource e sem DVE neste modelo
-
-## Q-SYS Control Script
-
-Use `qsys/atem-basic.lua` em um Control Script no Q-SYS Designer 10.2.
-
-Crie estes controles no script ou no design, conforme a interface desejada:
-
-- Text: `IPAddress`, `Status`
-- Text opcional: `LocalIPAddress`
-- LED/Boolean: `Connected`
-- Numeric/Text feedback: `ProgramSource`, `PreviewSource`
-- Buttons: `Connect`, `Preview1`..`Preview8`, `Program1`..`Program8`, `Cut`, `Auto`
-- Text labels: `Input1Label`..`Input8Label`
-
-Use `LocalIPAddress` apenas se o Core tiver mais de uma interface/rede e o socket precisar ficar preso ao IP local correto do Core. Se nao criar esse pino, o script tenta abrir o UDP sem bind explicito.
-
-O script fala diretamente com o ATEM via UDP `9910`; o PC nao precisa ficar ligado depois que o Core estiver validado.
-
-## Testes
-
-```powershell
 npm test
-```
+npm run atem -- status --ip 192.0.2.12
+~~~
 
-O teste automatizado cobre os bytes dos comandos ATEM usados no script Q-SYS (`CPgI`, `CPvI`, `DCut`, `DAut` e comandos expandidos) e a validacao basica de argumentos do CLI.
+Set the endpoint with `--ip` or `ATEM_IP`. The CLI defaults to UDP port 9910 and M/E index 0. The tests cover command payloads and argument validation.
+
+Run the **Package Q-SYS plugin** workflow to build the encrypted `.qplugx`. Install the editable `.qplug` for local development if needed. Use one format per plugin ID.
+
+## Credits
+
+Developed by Aron Scolaro and Jota Soares, with support from Nova_XD Technology Experience and AVXP Experience.
+
+## License
+
+This project is licensed under the [GNU General Public License v3.0 only](LICENSE). See [NOTICE](NOTICE) for development attribution. When redistributing a version, preserve the notices and provide its corresponding source under GPLv3.
