@@ -1,0 +1,1582 @@
+-- Blackmagic Design ATEM Production Studio 4K Control Suite for Q-SYS.
+-- Direct UDP control for switcher, audio and setup pages.
+
+DEVICE_NAME = "ATEM Production Studio 4K Control Suite"
+DEVICE_MODEL = "ATEM Production Studio 4K"
+MAX_INPUTS = 8
+MAX_AUDIO_INPUTS = 8
+MAX_DSK = 2
+MAX_MACRO_BUTTONS = 10
+PAGE_NAMES = { "Switcher", "Audio", "Setup" }
+DEFAULT_ATEM_IP = ""
+DEFAULT_ATEM_PORT = 9910
+DEFAULT_ME = 0
+DEFAULT_TRANSITION_FPS = 30
+
+Color = {
+  Accent = { 242, 89, 0, 255 },
+  Yellow = { 246, 202, 36, 255 },
+  Background = { 16, 17, 18, 255 },
+  Header = { 9, 10, 11, 255 },
+  Panel = { 35, 36, 37, 255 },
+  Field = { 0, 0, 0, 255 },
+  FieldText = { 255, 255, 255, 255 },
+  Text = { 238, 239, 241, 255 },
+  MutedText = { 150, 153, 158, 255 },
+  White = { 245, 246, 247, 255 },
+  Black = { 0, 0, 0, 255 },
+  Green = { 0, 220, 90, 255 },
+  Red = { 235, 38, 45, 255 },
+  Blue = { 52, 137, 235, 255 },
+  Grey = { 82, 85, 89, 255 },
+  DarkGrey = { 22, 23, 24, 255 },
+  Stroke = { 62, 64, 68, 255 },
+  ButtonOff = { 24, 25, 27, 255 }
+}
+
+PluginInfo = {
+  Name = "Video~Blackmagic Design~ATEM Production Studio 4K Control Suite",
+  Version = "1.4.4",
+  BuildVersion = "1.4.4.0",
+  Id = "47c664c9-46c8-4f65-9f62-7c0e66a1fd86",
+  Author = "Aron Scolaro, Jota Soares",
+  Description = "ATEM Production Studio 4K switcher and classic audio control. Developed by Aron Scolaro and Jota Soares. Supported by Nova_XD Technology Experience and AVXP Experience.",
+  Manufacturer = "Blackmagic Design",
+  Model = DEVICE_MODEL,
+  Type = Reflect and Reflect.Types.Control or 0,
+  ExcludeLicense = true
+}
+
+local function prop_value(props, name, fallback)
+  if props and props[name] and props[name].Value ~= nil then
+    return props[name].Value
+  end
+  return fallback
+end
+
+local function clamp_integer(value, min_value, max_value)
+  value = tonumber(value) or min_value
+  value = math.floor(value)
+  if value < min_value then
+    return min_value
+  end
+  if value > max_value then
+    return max_value
+  end
+  return value
+end
+
+local function input_count_from_props(props)
+  return clamp_integer(prop_value(props, "Input Count", MAX_INPUTS), 1, MAX_INPUTS)
+end
+
+local function transition_fps_from_props(props)
+  return clamp_integer(prop_value(props, "Transition FPS", DEFAULT_TRANSITION_FPS), 1, 60)
+end
+
+function GetColor(props)
+  return Color.Accent
+end
+
+function GetPrettyName(props)
+  return DEVICE_NAME .. " " .. PluginInfo.Version
+end
+
+function GetPages(props)
+  local pages = {}
+  for _, name in ipairs(PAGE_NAMES) do
+    table.insert(pages, { name = name })
+  end
+  return pages
+end
+
+function GetProperties()
+  local props = {}
+  table.insert(props, { Name = "Default ATEM IP", Type = "string", Value = DEFAULT_ATEM_IP })
+  table.insert(props, { Name = "Default Local IP", Type = "string", Value = "" })
+  table.insert(props, { Name = "ATEM Port", Type = "integer", Min = 1, Max = 65535, Value = DEFAULT_ATEM_PORT })
+  table.insert(props, { Name = "M/E", Type = "integer", Min = 0, Max = 3, Value = DEFAULT_ME })
+  table.insert(props, { Name = "Input Count", Type = "integer", Min = 1, Max = MAX_INPUTS, Value = MAX_INPUTS })
+  table.insert(props, { Name = "Transition FPS", Type = "integer", Min = 1, Max = 60, Value = DEFAULT_TRANSITION_FPS })
+  table.insert(props, { Name = "Auto Connect", Type = "boolean", Value = false })
+  return props
+end
+
+function GetControls(props)
+  local ctrls = {}
+  local input_count = input_count_from_props(props)
+  local transition_fps = transition_fps_from_props(props)
+
+  table.insert(ctrls, { Name = "IPAddress", ControlType = "Text", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "Connect", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "Connected", ControlType = "Indicator", IndicatorType = "Led", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "Status", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "ProgramSource", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "PreviewSource", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "ProgramSourceID", ControlType = "Text", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "PreviewSourceID", ControlType = "Text", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "SetProgramSource", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "SetPreviewSource", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+
+  for index = 1, input_count do
+    table.insert(ctrls, { Name = "Input" .. index .. "Label", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+    table.insert(ctrls, { Name = "Preview" .. index, ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "Program" .. index, ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+  end
+
+  table.insert(ctrls, { Name = "Cut", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "Auto", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+
+  table.insert(ctrls, { Name = "TransitionStyle", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "TransitionStatus", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "TransitionMix", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "TransitionDip", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "TransitionWipe", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "PreviewTransition", ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "MixRate", ControlType = "Knob", ControlUnit = "Integer", Min = 1, Max = 250, UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "DipRate", ControlType = "Knob", ControlUnit = "Integer", Min = 1, Max = 250, UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "DipInput", ControlType = "Text", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "WipeRate", ControlType = "Knob", ControlUnit = "Integer", Min = 1, Max = 250, UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "FadeToBlack", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "FadeToBlackRate", ControlType = "Knob", ControlUnit = "Float", Min = 1 / transition_fps, Max = 250 / transition_fps, UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "FadeToBlackRateTimecode", ControlType = "Text", UserPin = false, Count = 1 })
+  table.insert(ctrls, { Name = "FadeToBlackStatus", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+
+  table.insert(ctrls, { Name = "AuxSource", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "AuxSourceID", ControlType = "Text", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "SetAuxSource", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  for index = 1, input_count do
+    table.insert(ctrls, { Name = "AuxInput" .. index, ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  end
+
+  for index = 1, MAX_DSK do
+    table.insert(ctrls, { Name = "DSK" .. index .. "OnAir", ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "DSK" .. index .. "Tie", ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "DSK" .. index .. "Auto", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+    table.insert(ctrls, { Name = "DSK" .. index .. "Rate", ControlType = "Knob", ControlUnit = "Integer", Min = 1, Max = 250, UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "DSK" .. index .. "Status", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  end
+
+  table.insert(ctrls, { Name = "AudioMasterGain", ControlType = "Knob", ControlUnit = "dB", Min = -60, Max = 6, UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "AudioMonitorGain", ControlType = "Knob", ControlUnit = "dB", Min = -60, Max = 6, UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "AudioMonitorMute", ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "AudioMonitorStatus", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  for index = 1, MAX_AUDIO_INPUTS do
+    table.insert(ctrls, { Name = "Audio" .. index .. "Label", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+    table.insert(ctrls, { Name = "Audio" .. index .. "Mode", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+    table.insert(ctrls, { Name = "Audio" .. index .. "Gain", ControlType = "Text", UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "Audio" .. index .. "Off", ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "Audio" .. index .. "On", ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "Audio" .. index .. "AFV", ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+  end
+
+  table.insert(ctrls, { Name = "MacroStatus", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "MacroStop", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  for index = 1, MAX_MACRO_BUTTONS do
+    table.insert(ctrls, { Name = "Macro" .. index .. "Label", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+    table.insert(ctrls, { Name = "Macro" .. index .. "Run", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  end
+
+  return ctrls
+end
+
+function GetControlLayout(props)
+  local layout = {}
+  local graphics = {}
+  local input_count = input_count_from_props(props)
+  local transition_fps = transition_fps_from_props(props)
+  local width = 1120
+  local height = 700
+  local page_index = clamp_integer(prop_value(props, "page_index", 1), 1, #PAGE_NAMES)
+  local page_name = PAGE_NAMES[page_index] or PAGE_NAMES[1]
+
+  local function rect(x, y, w, h, fill, stroke, radius)
+    table.insert(graphics, {
+      Type = "Label",
+      Text = "",
+      Position = { x, y },
+      Size = { w, h },
+      Fill = fill,
+      StrokeColor = stroke or fill,
+      StrokeWidth = stroke and 1 or 0,
+      CornerRadius = radius or 0
+    })
+  end
+
+  local function label(text, x, y, w, h, size, color, align)
+    table.insert(graphics, {
+      Type = "Label",
+      Text = text,
+      Position = { x, y },
+      Size = { w, h },
+      Color = color or Color.MutedText,
+      Fill = { 0, 0, 0, 0 },
+      FontSize = size or 9,
+      HTextAlign = align or "Left",
+      VTextAlign = "Center"
+    })
+  end
+
+  local function gbox(text, x, y, w, h)
+    rect(x, y, w, h, Color.Panel, Color.Stroke, 4)
+    label(text, x + 12, y + 6, w - 24, 18, 9, Color.Text, "Left")
+    rect(x + 12, y + 30, w - 24, 1, Color.Stroke, Color.Stroke, 0)
+  end
+
+  local function text_control(name, pretty, x, y, w, h, readonly)
+    layout[name] = {
+      PrettyName = pretty,
+      Style = "Text",
+      Position = { x, y },
+      Size = { w, h },
+      Fill = Color.Field,
+      Color = Color.Field,
+      TextColor = Color.FieldText,
+      StrokeColor = Color.Stroke,
+      StrokeWidth = 1,
+      CornerRadius = 1,
+      IsReadOnly = readonly == true,
+      FontSize = 8,
+      HTextAlign = "Center",
+      VTextAlign = "Center"
+    }
+  end
+
+  local function button(name, pretty, legend, x, y, w, h, color, style)
+    layout[name] = {
+      PrettyName = pretty,
+      Style = "Button",
+      ButtonStyle = style or "Momentary",
+      Legend = legend,
+      Position = { x, y },
+      Size = { w, h },
+      Color = color or Color.Accent,
+      OffColor = Color.ButtonOff,
+      UnlinkOffColor = true,
+      StrokeWidth = 0,
+      CornerRadius = 2,
+      ButtonVisualStyle = "Flat",
+      TextColor = Color.Text,
+      FontSize = 8,
+      IsBold = true
+    }
+  end
+
+  local function knob(name, pretty, x, y, size, color, unit, min_value, max_value)
+    layout[name] = {
+      PrettyName = pretty,
+      Style = "Knob",
+      ControlUnit = unit or "Integer",
+      Min = min_value,
+      Max = max_value,
+      Position = { x, y },
+      Size = { size, size },
+      Color = color or Color.Accent,
+      TextColor = Color.Text,
+      FontSize = 8,
+      ShowTextbox = true
+    }
+  end
+
+  local function fader(name, pretty, x, y, w, h, color, unit, min_value, max_value, show_textbox)
+    layout[name] = {
+      PrettyName = pretty,
+      Style = "Fader",
+      ControlUnit = unit or "Float",
+      Min = min_value,
+      Max = max_value,
+      Position = { x, y },
+      Size = { w, h },
+      Color = color or Color.Accent,
+      TextColor = Color.Text,
+      FontSize = 8,
+      FaderStyle = "Round",
+      ShowTextbox = show_textbox ~= false
+    }
+  end
+
+  local function header()
+    rect(0, 0, width, height, Color.Background, Color.Background, 0)
+    rect(0, 0, width, 92, Color.Header, Color.Header, 0)
+    rect(0, 90, width, 2, Color.Stroke, Color.Stroke, 0)
+    label("ATEM Production Studio 4K", 22, 18, 320, 28, 18, Color.Text, "Left")
+    label("Control Suite " .. PluginInfo.Version, 22, 50, 180, 18, 9, Color.MutedText, "Left")
+    label(page_name, 430, 44, 200, 22, 12, Color.Accent, "Center")
+    label("UDP 9910", width - 98, 16, 78, 18, 8, Color.MutedText, "Right")
+
+    if page_name ~= "Setup" then
+      label("ATEM IP", 696, 38, 54, 18, 8, Color.MutedText, "Right")
+      text_control("IPAddress", "Connection~ATEM IP", 756, 36, 112, 20, false)
+      button("Connect", "Connection~Connect", "Connect", 878, 36, 76, 20, Color.Accent)
+      layout["Connected"] = { PrettyName = "Connection~Connected", Style = "LED", Position = { 964, 38 }, Size = { 16, 16 }, Color = Color.Green, OffColor = Color.Red, UnlinkOffColor = true, CornerRadius = 8 }
+      text_control("Status", "Connection~Status", 988, 36, 112, 20, true)
+
+      label("PGM", 988, 62, 32, 18, 8, Color.Red, "Right")
+      text_control("ProgramSource", "Feedback~Program Source", 1026, 61, 34, 18, true)
+      label("PVW", 1062, 62, 32, 18, 8, Color.Green, "Right")
+      text_control("PreviewSource", "Feedback~Preview Source", 1098, 61, 22, 18, true)
+    end
+  end
+
+  local function draw_switcher()
+    gbox("Preview", 16, 106, 520, 214)
+    gbox("Program", 16, 338, 520, 214)
+    for index = 1, input_count do
+      local col = (index - 1) % 4
+      local row = math.floor((index - 1) / 4)
+      local x = 34 + (col * 122)
+      local y = 138 + (row * 76)
+      text_control("Input" .. index .. "Label", "Inputs~Input " .. index .. " Label", x, y, 96, 20, true)
+      button("Preview" .. index, "Preview~Input " .. index, "PVW " .. index, x, y + 28, 96, 32, Color.Green, "Toggle")
+      button("Program" .. index, "Program~Input " .. index, "PGM " .. index, x, y + 260, 96, 32, Color.Red, "Toggle")
+    end
+
+    label("Source ID", 34, 292, 58, 18, 8, Color.MutedText, "Left")
+    text_control("PreviewSourceID", "Preview~Source ID", 96, 290, 50, 20, false)
+    button("SetPreviewSource", "Preview~Set Source ID", "PVW", 154, 290, 48, 20, Color.Green)
+    text_control("ProgramSourceID", "Program~Source ID", 334, 522, 50, 20, false)
+    button("SetProgramSource", "Program~Set Source ID", "PGM", 392, 522, 48, 20, Color.Red)
+
+    gbox("Next Transition", 560, 106, 244, 150)
+    button("PreviewTransition", "Transition~Preview Transition", "PREV TRANS", 582, 134, 76, 38, Color.Yellow, "Toggle")
+    button("Cut", "Transition~Cut", "CUT", 678, 134, 72, 38, Color.White)
+    button("Auto", "Transition~Auto", "AUTO", 678, 182, 72, 38, Color.Accent)
+    text_control("TransitionStatus", "Transition~Status", 582, 196, 76, 20, true)
+    text_control("TransitionStyle", "Transition~Style Feedback", 582, 220, 76, 20, true)
+
+    gbox("Transition Style", 560, 274, 244, 158)
+    button("TransitionMix", "Transition~Mix Style", "MIX", 582, 302, 62, 28, Color.Yellow)
+    button("TransitionDip", "Transition~Dip Style", "DIP", 650, 302, 62, 28, Color.White)
+    button("TransitionWipe", "Transition~Wipe Style", "WIPE", 718, 302, 62, 28, Color.White)
+    knob("MixRate", "Transition~Mix Rate", 586, 348, 44, Color.Yellow, "Integer", 1, 250)
+    knob("DipRate", "Transition~Dip Rate", 650, 348, 44, Color.White, "Integer", 1, 250)
+    knob("WipeRate", "Transition~Wipe Rate", 714, 348, 44, Color.White, "Integer", 1, 250)
+    text_control("DipInput", "Transition~Dip Input", 760, 380, 34, 20, false)
+
+    gbox("Downstream Keyers", 828, 106, 270, 154)
+    for index = 1, MAX_DSK do
+      local y = 136 + ((index - 1) * 56)
+      label("DSK " .. index, 850, y, 42, 18, 8, Color.MutedText, "Left")
+      button("DSK" .. index .. "OnAir", "DSK " .. index .. "~On Air", "ON AIR", 896, y, 56, 22, Color.Red, "Toggle")
+      button("DSK" .. index .. "Tie", "DSK " .. index .. "~Tie", "TIE", 958, y, 44, 22, Color.White, "Toggle")
+      button("DSK" .. index .. "Auto", "DSK " .. index .. "~Auto", "AUTO", 1008, y, 48, 22, Color.Accent)
+      knob("DSK" .. index .. "Rate", "DSK " .. index .. "~Rate", 1060, y - 10, 38, Color.Accent, "Integer", 1, 250)
+      text_control("DSK" .. index .. "Status", "DSK " .. index .. "~Status", 896, y + 26, 160, 18, true)
+    end
+
+    gbox("Aux", 828, 280, 270, 96)
+    text_control("AuxSource", "Aux~Source Feedback", 850, 310, 72, 22, true)
+    text_control("AuxSourceID", "Aux~Source ID", 930, 310, 54, 22, false)
+    button("SetAuxSource", "Aux~Set Source ID", "SET", 992, 310, 44, 22, Color.Blue)
+    for index = 1, input_count do
+      button("AuxInput" .. index, "Aux~Input " .. index, tostring(index), 850 + ((index - 1) * 30), 342, 24, 20, Color.Blue)
+    end
+
+    gbox("Fade To Black", 560, 450, 244, 94)
+    button("FadeToBlack", "Transition~Fade To Black", "FTB", 578, 478, 58, 28, Color.Red)
+    text_control("FadeToBlackStatus", "Transition~Fade To Black Status", 578, 512, 58, 18, true)
+    label("Rate", 646, 458, 140, 16, 8, Color.MutedText, "Center")
+    text_control("FadeToBlackRateTimecode", "Transition~Fade To Black Rate (Seconds:Frames)", 646, 486, 46, 22, false)
+    fader("FadeToBlackRate", "Transition~Fade To Black Rate Slider", 700, 478, 86, 38, Color.Red, "Float", 1 / transition_fps, 250 / transition_fps, false)
+
+    gbox("Macros", 828, 396, 270, 156)
+    text_control("MacroStatus", "Macros~Status", 850, 424, 166, 20, true)
+    button("MacroStop", "Macros~Stop", "STOP", 1024, 424, 50, 20, Color.Red)
+    for index = 1, MAX_MACRO_BUTTONS do
+      local col = (index - 1) % 5
+      local row = math.floor((index - 1) / 5)
+      local x = 850 + (col * 48)
+      local y = 456 + (row * 44)
+      button("Macro" .. index .. "Run", "Macros~Run " .. index, "M" .. index, x, y, 42, 20, Color.Accent)
+      text_control("Macro" .. index .. "Label", "Macros~Label " .. index, x, y + 22, 42, 16, true)
+    end
+  end
+
+  local function draw_audio()
+    gbox("Master / Monitor", 16, 106, 1082, 108)
+    label("Master", 42, 144, 54, 18, 9, Color.Text, "Left")
+    knob("AudioMasterGain", "Audio~Master Gain", 108, 124, 58, Color.Accent, "dB", -60, 6)
+    label("Monitor", 214, 144, 58, 18, 9, Color.Text, "Left")
+    knob("AudioMonitorGain", "Audio~Monitor Gain", 282, 124, 58, Color.Blue, "dB", -60, 6)
+    button("AudioMonitorMute", "Audio~Monitor Mute", "MUTE", 368, 142, 70, 24, Color.Red, "Toggle")
+    text_control("AudioMonitorStatus", "Audio~Monitor Status", 460, 142, 260, 24, true)
+
+    gbox("Classic Audio Mixer", 16, 236, 1082, 340)
+    label("Input", 42, 266, 150, 18, 8, Color.MutedText, "Left")
+    label("Gain", 224, 266, 56, 18, 8, Color.MutedText, "Center")
+    label("State", 300, 266, 60, 18, 8, Color.MutedText, "Center")
+    label("Mode", 430, 266, 180, 18, 8, Color.MutedText, "Center")
+    for index = 1, MAX_AUDIO_INPUTS do
+      local y = 294 + ((index - 1) * 32)
+      label(tostring(index), 42, y, 20, 22, 8, Color.MutedText, "Center")
+      text_control("Audio" .. index .. "Label", "Audio " .. index .. "~Label", 70, y, 132, 22, true)
+      text_control("Audio" .. index .. "Gain", "Audio " .. index .. "~Gain", 222, y, 58, 22, false)
+      text_control("Audio" .. index .. "Mode", "Audio " .. index .. "~Mode", 300, y, 58, 22, true)
+      button("Audio" .. index .. "Off", "Audio " .. index .. "~Off", "OFF", 426, y, 54, 22, Color.Red, "Toggle")
+      button("Audio" .. index .. "On", "Audio " .. index .. "~On", "ON", 488, y, 54, 22, Color.Green, "Toggle")
+      button("Audio" .. index .. "AFV", "Audio " .. index .. "~AFV", "AFV", 550, y, 54, 22, Color.Accent, "Toggle")
+      rect(636, y + 6, 330, 8, Color.DarkGrey, Color.DarkGrey, 4)
+    end
+  end
+
+  local function draw_setup()
+    gbox("Connection", 16, 106, 530, 218)
+    label("ATEM IP", 42, 142, 80, 18, 9, Color.MutedText, "Right")
+    text_control("IPAddress", "Connection~ATEM IP", 132, 140, 140, 24, false)
+    button("Connect", "Connection~Connect", "CONNECT", 286, 140, 86, 24, Color.Accent)
+    layout["Connected"] = { PrettyName = "Connection~Connected", Style = "LED", Position = { 388, 143 }, Size = { 18, 18 }, Color = Color.Green, OffColor = Color.Red, UnlinkOffColor = true, CornerRadius = 9 }
+    text_control("Status", "Connection~Status", 418, 140, 104, 24, true)
+    label("Program", 132, 184, 62, 18, 9, Color.Red, "Left")
+    text_control("ProgramSource", "Feedback~Program Source", 202, 182, 56, 22, true)
+    label("Preview", 286, 184, 62, 18, 9, Color.Green, "Left")
+    text_control("PreviewSource", "Feedback~Preview Source", 356, 182, 56, 22, true)
+    label("Transition FPS", 42, 226, 104, 18, 9, Color.MutedText, "Right")
+    label(tostring(transition_fps), 156, 226, 56, 18, 9, Color.Text, "Center")
+    label("Default ATEM IP is intentionally blank. Enter the target ATEM address here or set the property in Q-SYS.", 42, 278, 468, 18, 8, Color.MutedText, "Left")
+
+    gbox("Plugin", 570, 106, 528, 218)
+    label("Name", 596, 140, 80, 18, 9, Color.MutedText, "Left")
+    label("ATEM Production Studio 4K Control Suite", 690, 140, 350, 18, 9, Color.Text, "Left")
+    label("Version", 596, 168, 80, 18, 9, Color.MutedText, "Left")
+    label(PluginInfo.Version, 690, 168, 80, 18, 9, Color.Text, "Left")
+    label("Developers", 596, 196, 80, 18, 9, Color.MutedText, "Left")
+    label("Aron Scolaro, Jota Soares", 690, 196, 260, 18, 9, Color.Text, "Left")
+    label("Support", 596, 224, 80, 18, 9, Color.MutedText, "Left")
+    label("Nova_XD Technology Experience, AVXP Experience", 690, 224, 350, 18, 9, Color.Text, "Left")
+    label("Model", 596, 252, 80, 18, 9, Color.MutedText, "Left")
+    label("ATEM Production Studio 4K", 690, 252, 260, 18, 9, Color.Text, "Left")
+
+    gbox("Pin Notes", 16, 348, 1082, 156)
+    label("Switcher pins use ATEM source IDs 1..8 by default; the Source ID fields also accept other sources exposed by the ATEM.", 42, 382, 920, 18, 9, Color.MutedText, "Left")
+    label("Audio controls target the classic ATEM mixer: input gain, OFF/ON/AFV, master gain and monitor settings.", 42, 414, 920, 18, 9, Color.MutedText, "Left")
+    label("Default Local IP remains an advanced property only for rare multi-NIC Core routing cases; it is not shown as a UI control.", 42, 446, 920, 18, 9, Color.MutedText, "Left")
+    label("Fade To Black Rate uses the ATEM seconds:frames format; Transition FPS defines the valid frame range.", 42, 478, 920, 18, 9, Color.MutedText, "Left")
+  end
+
+  header()
+  if page_name == "Switcher" then
+    draw_switcher()
+  elseif page_name == "Audio" then
+    draw_audio()
+  else
+    draw_setup()
+  end
+
+  return layout, graphics
+end
+
+if Controls then
+  local function runtime_prop(name, fallback)
+    if Properties and Properties[name] and Properties[name].Value ~= nil then
+      return Properties[name].Value
+    end
+    return fallback
+  end
+
+  local ATEM_PORT = clamp_integer(runtime_prop("ATEM Port", DEFAULT_ATEM_PORT), 1, 65535)
+  local DEFAULT_IP = tostring(runtime_prop("Default ATEM IP", DEFAULT_ATEM_IP))
+  local DEFAULT_LOCAL_IP = tostring(runtime_prop("Default Local IP", ""))
+  local DEFAULT_ME = clamp_integer(runtime_prop("M/E", DEFAULT_ME), 0, 3)
+  local INPUT_COUNT = clamp_integer(runtime_prop("Input Count", MAX_INPUTS), 1, MAX_INPUTS)
+  local TRANSITION_FPS = clamp_integer(runtime_prop("Transition FPS", DEFAULT_TRANSITION_FPS), 1, 60)
+  local AUTO_CONNECT = runtime_prop("Auto Connect", false) == true
+
+  local FLAG_ACK_REQUEST = 1
+  local FLAG_NEW_SESSION_ID = 2
+  local FLAG_RETRANSMIT_REQUEST = 8
+  local FLAG_ACK_REPLY = 16
+  local MAX_PACKET_ID = 32768
+
+  local CONNECT_HELLO = string.char(
+    0x10, 0x14, 0x53, 0xab, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3a,
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+  )
+
+  local socket = UdpSocket.New()
+  local timer = Timer.New()
+
+  local socket_open = false
+  local socket_open_ip = nil
+  local session_id = 0
+  local established = false
+  local next_send_packet_id = 1
+  local last_remote_packet_id = 0
+  local seconds_since_receive = 999
+  local in_flight = {}
+  local program_source = nil
+  local preview_source = nil
+  local input_labels = {}
+  local transition_style = nil
+  local transition_preview = false
+  local transition_in_progress = false
+  local transition_remaining_frames = 0
+  local mix_rate = nil
+  local dip_rate = nil
+  local dip_input = nil
+  local wipe_rate = nil
+  local fade_to_black_rate = nil
+  local fade_to_black_full = false
+  local fade_to_black_in_progress = false
+  local aux_source = nil
+  local dsk_state = {}
+  local audio_channels = {}
+  local audio_master = {}
+  local audio_monitor = {}
+  local macro_labels = {}
+  local macro_running = false
+  local macro_waiting = false
+  local macro_index = nil
+  local suppress_events = false
+
+  local function trim(value)
+    if value == nil then
+      return ""
+    end
+    return tostring(value):match("^%s*(.-)%s*$")
+  end
+
+  local function clamp(value, min_value, max_value)
+    value = tonumber(value) or min_value
+    if value < min_value then
+      return min_value
+    end
+    if value > max_value then
+      return max_value
+    end
+    return value
+  end
+
+  local function round(value)
+    return math.floor((tonumber(value) or 0) + 0.5)
+  end
+
+  local function clamp_int(value, min_value, max_value)
+    return round(clamp(value, min_value, max_value))
+  end
+
+  local function format_transition_rate(rate_frames)
+    if rate_frames == nil then
+      return ""
+    end
+    rate_frames = clamp_int(rate_frames, 1, 250)
+    local seconds = math.floor(rate_frames / TRANSITION_FPS)
+    local frames = rate_frames % TRANSITION_FPS
+    return string.format("%d:%02d", seconds, frames)
+  end
+
+  local function parse_transition_rate(value)
+    local text = trim(value)
+    local seconds, frames = string.match(text, "^(%d+):(%d+)$")
+    if seconds then
+      seconds = tonumber(seconds)
+      frames = tonumber(frames)
+      if frames >= TRANSITION_FPS then
+        return nil
+      end
+      return clamp_int((seconds * TRANSITION_FPS) + frames, 1, 250)
+    end
+
+    local whole_seconds = tonumber(text)
+    if whole_seconds and whole_seconds >= 0 and whole_seconds == math.floor(whole_seconds) then
+      return clamp_int(whole_seconds * TRANSITION_FPS, 1, 250)
+    end
+
+    return nil
+  end
+
+  local function bool_string(value)
+    return value and "On" or "Off"
+  end
+
+  local function transition_style_name(style)
+    if style == 0 then
+      return "Mix"
+    elseif style == 1 then
+      return "Dip"
+    elseif style == 2 then
+      return "Wipe"
+    elseif style == 3 then
+      return "DVE"
+    elseif style == 4 then
+      return "Stinger"
+    end
+    return style == nil and "Unknown" or tostring(style)
+  end
+
+  local function audio_mix_option_name(option)
+    if option == 1 then
+      return "On"
+    elseif option == 2 then
+      return "AFV"
+    end
+    return "Off"
+  end
+
+  local function ctl(name)
+    if Controls and Controls[name] then
+      return Controls[name]
+    end
+    return nil
+  end
+
+  local function set_prop(name, prop, value)
+    local control = ctl(name)
+    if control then
+      pcall(function()
+        control[prop] = value
+      end)
+    end
+  end
+
+  local function set_status(message)
+    set_prop("Status", "String", message)
+    print("ATEM: " .. message)
+  end
+
+  local function set_connected(value)
+    set_prop("Connected", "Boolean", value)
+    set_prop("Connected", "Value", value and 1 or 0)
+  end
+
+  local function set_bool(name, value)
+    set_prop(name, "Boolean", value)
+    set_prop(name, "Value", value and 1 or 0)
+  end
+
+  local function set_text(name, value)
+    set_prop(name, "String", value == nil and "" or tostring(value))
+  end
+
+  local function set_number(name, value)
+    if value == nil then
+      return
+    end
+    set_prop(name, "Value", value)
+    set_prop(name, "String", tostring(value))
+  end
+
+  local function update_feedback()
+    suppress_events = true
+
+    set_number("ProgramSource", program_source)
+    set_number("PreviewSource", preview_source)
+
+    for index = 1, INPUT_COUNT do
+      set_prop("Input" .. index .. "Label", "String", input_labels[index] or ("Input " .. index))
+      set_bool("Preview" .. index, preview_source == index)
+      set_bool("Program" .. index, program_source == index)
+    end
+
+    set_text("TransitionStyle", transition_style_name(transition_style))
+    set_text("TransitionStatus", transition_in_progress and ("In transition " .. transition_remaining_frames) or "Idle")
+    set_bool("PreviewTransition", transition_preview)
+    set_number("MixRate", mix_rate)
+    set_number("DipRate", dip_rate)
+    set_number("DipInput", dip_input)
+    set_number("WipeRate", wipe_rate)
+    set_number("FadeToBlackRate", fade_to_black_rate and (fade_to_black_rate / TRANSITION_FPS) or nil)
+    set_text("FadeToBlackRateTimecode", format_transition_rate(fade_to_black_rate))
+    set_text("FadeToBlackStatus", fade_to_black_full and "Black" or (fade_to_black_in_progress and "Moving" or "Clear"))
+    set_number("AuxSource", aux_source)
+
+    for index = 1, MAX_DSK do
+      local dsk = dsk_state[index] or {}
+      set_bool("DSK" .. index .. "OnAir", dsk.on_air == true)
+      set_bool("DSK" .. index .. "Tie", dsk.tie == true)
+      set_number("DSK" .. index .. "Rate", dsk.rate)
+      set_text("DSK" .. index .. "Status", dsk.in_transition and ("Move " .. (dsk.remaining_frames or 0)) or bool_string(dsk.on_air))
+    end
+
+    set_number("AudioMasterGain", audio_master.gain)
+    set_number("AudioMonitorGain", audio_monitor.gain)
+    set_bool("AudioMonitorMute", audio_monitor.mute == true)
+    set_text("AudioMonitorStatus", (audio_monitor.enabled and "Enabled" or "Disabled") .. " / " .. (audio_monitor.mute and "Muted" or "Open"))
+
+    for index = 1, MAX_AUDIO_INPUTS do
+      local channel = audio_channels[index] or {}
+      set_text("Audio" .. index .. "Label", input_labels[index] or ("Input " .. index))
+      set_text("Audio" .. index .. "Mode", audio_mix_option_name(channel.mix_option))
+      set_text("Audio" .. index .. "Gain", channel.gain == nil and "" or tostring(channel.gain))
+      set_bool("Audio" .. index .. "Off", (channel.mix_option or 0) == 0)
+      set_bool("Audio" .. index .. "On", channel.mix_option == 1)
+      set_bool("Audio" .. index .. "AFV", channel.mix_option == 2)
+    end
+
+    set_text("MacroStatus", macro_running and ("Running " .. tostring((macro_index or 0) + 1) .. (macro_waiting and " / Wait" or "")) or "Idle")
+    for index = 1, MAX_MACRO_BUTTONS do
+      set_text("Macro" .. index .. "Label", macro_labels[index] or "")
+    end
+
+    suppress_events = false
+  end
+
+  local function u16be(value)
+    value = round(value) % 65536
+    return string.char(math.floor(value / 256), value % 256)
+  end
+
+  local function i16be(value)
+    value = round(value)
+    if value < 0 then
+      value = 65536 + value
+    end
+    return u16be(value)
+  end
+
+  local function read_u16be(data, pos)
+    local high = string.byte(data, pos) or 0
+    local low = string.byte(data, pos + 1) or 0
+    return high * 256 + low
+  end
+
+  local function read_i16be(data, pos)
+    local value = read_u16be(data, pos)
+    if value >= 32768 then
+      return value - 65536
+    end
+    return value
+  end
+
+  local function read_u8(data, pos)
+    return string.byte(data, pos) or 0
+  end
+
+  local function read_ascii(data, pos, len)
+    return string.sub(data, pos, pos + len - 1)
+  end
+
+  local function read_cstring(data, pos, len)
+    local raw = string.sub(data, pos, pos + len - 1)
+    local zero = string.find(raw, "\0", 1, true)
+    if zero then
+      return string.sub(raw, 1, zero - 1)
+    end
+    return raw
+  end
+
+  local function db_to_u16(value)
+    value = clamp(value, -60, 6)
+    return clamp(math.floor((10 ^ (value / 20)) * 32768), 0, 65535)
+  end
+
+  local function u16_to_db(value)
+    if value <= 0 then
+      return -60
+    end
+    return math.floor(((math.log(value / 32768) / math.log(10)) * 20 * 10) + 0.5) / 10
+  end
+
+  local function packet_id_after(value)
+    value = value + 1
+    if value >= MAX_PACKET_ID then
+      return 0
+    end
+    return value
+  end
+
+  local function flag_set(flags, flag)
+    return math.floor(flags / flag) % 2 == 1
+  end
+
+  local function is_packet_covered_by_ack(ack_id, packet_id)
+    local tolerance = MAX_PACKET_ID / 2
+    local shortly_before = packet_id < ack_id and packet_id + tolerance > ack_id
+    local shortly_after = packet_id > ack_id and packet_id < ack_id + tolerance
+    local before_wrap = packet_id > ack_id + tolerance
+    return packet_id == ack_id or ((shortly_before or before_wrap) and not shortly_after)
+  end
+
+  local function atem_ip()
+    local ip_control = ctl("IPAddress")
+    if ip_control and ip_control.String and trim(ip_control.String) ~= "" then
+      return trim(ip_control.String)
+    end
+    return trim(DEFAULT_IP)
+  end
+
+  local function local_ip()
+    if trim(DEFAULT_LOCAL_IP) ~= "" then
+      return trim(DEFAULT_LOCAL_IP)
+    end
+    return nil
+  end
+
+  local function open_socket()
+    local ip = local_ip()
+    if socket_open and socket_open_ip == ip then
+      return true
+    end
+
+    if socket_open then
+      pcall(function()
+        socket:Close()
+      end)
+      socket_open = false
+    end
+
+    local ok, err = pcall(function()
+      socket:Open(ip, nil)
+    end)
+
+    if not ok then
+      ok, err = pcall(function()
+        socket:Open(ip, 0)
+      end)
+    end
+
+    if not ok then
+      set_status("UDP open failed: " .. tostring(err))
+      return false
+    end
+
+    socket_open = true
+    socket_open_ip = ip
+    return true
+  end
+
+  local function send_raw(data)
+    local target_ip = atem_ip()
+    if target_ip == "" then
+      set_status("ATEM IP required")
+      return
+    end
+
+    if not open_socket() then
+      return
+    end
+
+    local ok, err = pcall(function()
+      socket:Send(target_ip, ATEM_PORT, data)
+    end)
+
+    if ok then
+      return
+    end
+
+    socket_open = false
+    if open_socket() then
+      ok, err = pcall(function()
+        socket:Send(target_ip, ATEM_PORT, data)
+      end)
+    end
+
+    if not ok then
+      set_status("UDP send failed: " .. tostring(err))
+    end
+  end
+
+  local function send_ack(packet_id)
+    local opcode_and_length = FLAG_ACK_REPLY * 2048 + 12
+    local packet =
+      u16be(opcode_and_length) ..
+      u16be(session_id) ..
+      u16be(packet_id) ..
+      u16be(0) ..
+      u16be(0) ..
+      u16be(0)
+
+    send_raw(packet)
+  end
+
+  local function make_command(name, payload)
+    return u16be(#payload + 8) .. u16be(0) .. name .. payload
+  end
+
+  local function send_command_payload(payload)
+    if not established then
+      set_status("Not connected")
+      return
+    end
+
+    local packet_id = next_send_packet_id
+    next_send_packet_id = packet_id_after(next_send_packet_id)
+
+    local total_length = #payload + 12
+    local opcode_and_length = FLAG_ACK_REQUEST * 2048 + total_length
+    local packet =
+      u16be(opcode_and_length) ..
+      u16be(session_id) ..
+      u16be(0) ..
+      u16be(0) ..
+      u16be(0) ..
+      u16be(packet_id) ..
+      payload
+
+    table.insert(in_flight, {
+      packet_id = packet_id,
+      packet = packet,
+      age = 0,
+      retries = 0
+    })
+
+    send_raw(packet)
+  end
+
+  local function send_program(source)
+    local payload = make_command("CPgI", string.char(DEFAULT_ME, 0) .. u16be(source))
+    send_command_payload(payload)
+  end
+
+  local function send_preview(source)
+    local payload = make_command("CPvI", string.char(DEFAULT_ME, 0) .. u16be(source))
+    send_command_payload(payload)
+  end
+
+  local function send_cut()
+    local payload = make_command("DCut", string.char(DEFAULT_ME, 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_auto()
+    local payload = make_command("DAut", string.char(DEFAULT_ME, 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_transition_style(style)
+    style = clamp_int(style, 0, 4)
+    local payload = make_command("CTTp", string.char(3, DEFAULT_ME, style, 1))
+    send_command_payload(payload)
+  end
+
+  local function send_mix_rate(rate)
+    rate = clamp_int(rate, 1, 250)
+    local payload = make_command("CTMx", string.char(DEFAULT_ME, rate, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_dip_rate(rate)
+    rate = clamp_int(rate, 1, 250)
+    local payload = make_command("CTDp", string.char(1, DEFAULT_ME, rate, 0) .. u16be(dip_input or 2001) .. u16be(0))
+    send_command_payload(payload)
+  end
+
+  local function send_dip_input(source)
+    source = clamp_int(source, 0, 65535)
+    local payload = make_command("CTDp", string.char(2, DEFAULT_ME, dip_rate or 30, 0) .. u16be(source) .. u16be(0))
+    send_command_payload(payload)
+  end
+
+  local function send_wipe_rate(rate)
+    rate = clamp_int(rate, 1, 250)
+    local payload = make_command("CTWp", u16be(1) .. string.char(DEFAULT_ME, rate, 0, 0) .. string.rep("\0", 14))
+    send_command_payload(payload)
+  end
+
+  local function send_preview_transition(enabled)
+    local payload = make_command("CTPr", string.char(DEFAULT_ME, enabled and 1 or 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_fade_to_black()
+    local payload = make_command("FtbA", string.char(DEFAULT_ME, 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_fade_to_black_rate_frames(rate_frames)
+    rate_frames = clamp_int(rate_frames, 1, 250)
+    fade_to_black_rate = rate_frames
+    local payload = make_command("FtbC", string.char(1, DEFAULT_ME, rate_frames, 0))
+    send_command_payload(payload)
+    update_feedback()
+  end
+
+  local function send_fade_to_black_rate(seconds)
+    send_fade_to_black_rate_frames((tonumber(seconds) or 0) * TRANSITION_FPS)
+  end
+
+  local function send_fade_to_black_rate_timecode(value)
+    local rate_frames = parse_transition_rate(value)
+    if not rate_frames then
+      set_status("Invalid FTB rate; use seconds:frames, for example 2:14")
+      update_feedback()
+      return
+    end
+    send_fade_to_black_rate_frames(rate_frames)
+  end
+
+  local function send_aux_source(source)
+    source = clamp_int(source, 0, 65535)
+    local payload = make_command("CAuS", string.char(1, 0) .. u16be(source))
+    send_command_payload(payload)
+  end
+
+  local function send_dsk_on_air(index, enabled)
+    local payload = make_command("CDsL", string.char(index - 1, enabled and 1 or 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_dsk_tie(index, enabled)
+    local payload = make_command("CDsT", string.char(index - 1, enabled and 1 or 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_dsk_auto(index)
+    local dsk = dsk_state[index] or {}
+    local is_towards_on_air = dsk.on_air ~= true
+    local payload = make_command("DDsA", string.char(1, index - 1, is_towards_on_air and 1 or 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_dsk_rate(index, rate)
+    rate = clamp_int(rate, 1, 250)
+    local payload = make_command("CDsR", string.char(index - 1, rate, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_audio_input_mix_option(index, option)
+    option = clamp_int(option, 0, 2)
+    local channel = audio_channels[index] or {}
+    channel.mix_option = option
+    audio_channels[index] = channel
+    local payload =
+      make_command(
+        "CAMI",
+        string.char(1, 0) ..
+          u16be(index) ..
+          string.char(option, 0) ..
+          u16be(db_to_u16(channel.gain or 0)) ..
+          i16be(0) ..
+          string.char(0, 0)
+      )
+    send_command_payload(payload)
+    update_feedback()
+  end
+
+  local function send_audio_input_gain(index, gain)
+    local channel = audio_channels[index] or {}
+    channel.gain = clamp(gain, -60, 6)
+    audio_channels[index] = channel
+    local payload =
+      make_command(
+        "CAMI",
+        string.char(2, 0) ..
+          u16be(index) ..
+          string.char(channel.mix_option or 0, 0) ..
+          u16be(db_to_u16(channel.gain)) ..
+          i16be(0) ..
+          string.char(0, 0)
+      )
+    send_command_payload(payload)
+    update_feedback()
+  end
+
+  local function send_audio_master_gain(gain)
+    audio_master.gain = clamp(gain, -60, 6)
+    local payload = make_command("CAMM", string.char(1, 0) .. u16be(db_to_u16(audio_master.gain)) .. i16be(0) .. string.char(0, 0))
+    send_command_payload(payload)
+    update_feedback()
+  end
+
+  local function send_audio_monitor_gain(gain)
+    audio_monitor.gain = clamp(gain, -60, 6)
+    local payload =
+      make_command(
+        "CAMm",
+        string.char(2, audio_monitor.enabled and 1 or 0) ..
+          u16be(db_to_u16(audio_monitor.gain)) ..
+          string.char(audio_monitor.mute and 1 or 0, audio_monitor.solo and 1 or 0) ..
+          u16be(audio_monitor.solo_source or 1) ..
+          string.char(audio_monitor.dim and 1 or 0, 0) ..
+          u16be(audio_monitor.dim_level or 2000)
+      )
+    send_command_payload(payload)
+    update_feedback()
+  end
+
+  local function send_audio_monitor_mute(enabled)
+    audio_monitor.mute = enabled
+    local payload =
+      make_command(
+        "CAMm",
+        string.char(4, audio_monitor.enabled and 1 or 0) ..
+          u16be(db_to_u16(audio_monitor.gain or 0)) ..
+          string.char(enabled and 1 or 0, audio_monitor.solo and 1 or 0) ..
+          u16be(audio_monitor.solo_source or 1) ..
+          string.char(audio_monitor.dim and 1 or 0, 0) ..
+          u16be(audio_monitor.dim_level or 2000)
+      )
+    send_command_payload(payload)
+    update_feedback()
+  end
+
+  local function send_macro_run(index)
+    local payload = make_command("MAct", u16be(index - 1) .. string.char(0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_macro_stop()
+    local payload = make_command("MAct", u16be(65535) .. string.char(1, 0))
+    send_command_payload(payload)
+  end
+
+  local function handle_ack(ack_packet_id)
+    local remaining = {}
+    for _, packet in ipairs(in_flight) do
+      if not is_packet_covered_by_ack(ack_packet_id, packet.packet_id) then
+        table.insert(remaining, packet)
+      end
+    end
+    in_flight = remaining
+  end
+
+  local function retransmit_from(from_packet_id)
+    for _, packet in ipairs(in_flight) do
+      if packet.packet_id == from_packet_id or not is_packet_covered_by_ack(from_packet_id, packet.packet_id) then
+        packet.age = 0
+        packet.retries = packet.retries + 1
+        send_raw(packet.packet)
+      end
+    end
+  end
+
+  local function parse_commands(payload)
+    local pos = 1
+
+    while pos + 7 <= #payload do
+      local command_length = read_u16be(payload, pos)
+      if command_length < 8 or pos + command_length - 1 > #payload then
+        return
+      end
+
+      local name = read_ascii(payload, pos + 4, 4)
+      local raw = string.sub(payload, pos + 8, pos + command_length - 1)
+
+      if name == "PrgI" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          program_source = read_u16be(raw, 3)
+          update_feedback()
+        end
+      elseif name == "PrvI" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          preview_source = read_u16be(raw, 3)
+          update_feedback()
+        end
+      elseif name == "InPr" then
+        local input_id = read_u16be(raw, 1)
+        if input_id >= 1 and input_id <= INPUT_COUNT then
+          local long_name = read_cstring(raw, 3, 20)
+          local short_name = read_cstring(raw, 23, 4)
+          input_labels[input_id] = long_name ~= "" and long_name or short_name
+          update_feedback()
+        end
+      elseif name == "TrSS" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          transition_style = read_u8(raw, 4)
+          update_feedback()
+        end
+      elseif name == "TrPr" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          transition_preview = read_u8(raw, 2) == 1
+          update_feedback()
+        end
+      elseif name == "TrPs" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          transition_in_progress = read_u8(raw, 2) == 1
+          transition_remaining_frames = read_u8(raw, 3)
+          update_feedback()
+        end
+      elseif name == "TMxP" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          mix_rate = read_u8(raw, 2)
+          update_feedback()
+        end
+      elseif name == "TDpP" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          dip_rate = read_u8(raw, 2)
+          dip_input = read_u16be(raw, 3)
+          update_feedback()
+        end
+      elseif name == "TWpP" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          wipe_rate = read_u8(raw, 2)
+          update_feedback()
+        end
+      elseif name == "FtbP" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          fade_to_black_rate = read_u8(raw, 2)
+          update_feedback()
+        end
+      elseif name == "FtbS" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          fade_to_black_full = read_u8(raw, 2) == 1
+          fade_to_black_in_progress = read_u8(raw, 3) == 1
+          update_feedback()
+        end
+      elseif name == "AuxS" then
+        local aux_id = read_u8(raw, 1)
+        if aux_id == 0 then
+          aux_source = read_u16be(raw, 3)
+          update_feedback()
+        end
+      elseif name == "DskS" then
+        local index = read_u8(raw, 1) + 1
+        if index >= 1 and index <= MAX_DSK then
+          local dsk = dsk_state[index] or {}
+          dsk.on_air = read_u8(raw, 2) == 1
+          dsk.in_transition = read_u8(raw, 3) == 1
+          dsk.is_auto = read_u8(raw, 4) == 1
+          dsk.remaining_frames = read_u8(raw, #raw >= 6 and 6 or 5)
+          dsk_state[index] = dsk
+          update_feedback()
+        end
+      elseif name == "DskP" then
+        local index = read_u8(raw, 1) + 1
+        if index >= 1 and index <= MAX_DSK then
+          local dsk = dsk_state[index] or {}
+          dsk.tie = read_u8(raw, 2) == 1
+          dsk.rate = read_u8(raw, 3)
+          dsk_state[index] = dsk
+          update_feedback()
+        end
+      elseif name == "AMIP" then
+        local input_id = read_u16be(raw, 1)
+        if input_id >= 1 and input_id <= MAX_AUDIO_INPUTS then
+          audio_channels[input_id] = {
+            mix_option = read_u8(raw, 9),
+            gain = u16_to_db(read_u16be(raw, 11)),
+            balance = read_i16be(raw, 13)
+          }
+          update_feedback()
+        end
+      elseif name == "AMMO" then
+        audio_master.gain = u16_to_db(read_u16be(raw, 1))
+        audio_master.balance = read_i16be(raw, 3)
+        audio_master.follow_fade_to_black = read_u8(raw, 5) == 1
+        update_feedback()
+      elseif name == "AMmO" then
+        audio_monitor.enabled = read_u8(raw, 1) > 0
+        audio_monitor.gain = u16_to_db(read_u16be(raw, 3))
+        audio_monitor.mute = read_u8(raw, 5) > 0
+        audio_monitor.solo = read_u8(raw, 6) > 0
+        audio_monitor.solo_source = read_u16be(raw, 7)
+        audio_monitor.dim = read_u8(raw, 9) > 0
+        audio_monitor.dim_level = read_u16be(raw, 11)
+        update_feedback()
+      elseif name == "MPrp" then
+        local macro_id = read_u16be(raw, 1) + 1
+        if macro_id >= 1 and macro_id <= MAX_MACRO_BUTTONS then
+          local is_used = read_u8(raw, 3) ~= 0
+          local name_len = read_u16be(raw, 5)
+          local label = read_cstring(raw, 9, name_len)
+          macro_labels[macro_id] = is_used and label ~= "" and label or ""
+          update_feedback()
+        end
+      elseif name == "MRPr" then
+        local flags = read_u8(raw, 1)
+        macro_running = flags % 2 == 1
+        macro_waiting = math.floor(flags / 2) % 2 == 1
+        macro_index = read_u16be(raw, 3)
+        update_feedback()
+      end
+
+      pos = pos + command_length
+    end
+  end
+
+  local function reset_connection()
+    session_id = 0
+    established = false
+    next_send_packet_id = 1
+    last_remote_packet_id = 0
+    seconds_since_receive = 0
+    in_flight = {}
+    set_connected(false)
+  end
+
+  local function connect()
+    local target_ip = atem_ip()
+    if target_ip == "" then
+      set_status("ATEM IP required")
+      return
+    end
+
+    reset_connection()
+    set_status("Connecting to " .. target_ip .. ":" .. ATEM_PORT)
+    send_raw(CONNECT_HELLO)
+    timer:Start(1)
+  end
+
+  local function disconnect()
+    reset_connection()
+    timer:Stop()
+    set_status("Disconnected")
+  end
+
+  socket.EventHandler = function(_, packet)
+    local data = packet.Data
+    seconds_since_receive = 0
+
+    if #data < 12 then
+      return
+    end
+
+    local length = read_u16be(data, 1) % 2048
+    if length ~= #data then
+      return
+    end
+
+    local flags = math.floor(read_u8(data, 1) / 8)
+    session_id = read_u16be(data, 3)
+    local ack_packet_id = read_u16be(data, 5)
+    local retransmit_from_id = read_u16be(data, 7)
+    local remote_packet_id = read_u16be(data, 11)
+
+    if flag_set(flags, FLAG_NEW_SESSION_ID) then
+      established = true
+      last_remote_packet_id = remote_packet_id
+      send_ack(remote_packet_id)
+      set_connected(true)
+      set_status("Connected to ATEM")
+      return
+    end
+
+    if not established then
+      return
+    end
+
+    if flag_set(flags, FLAG_RETRANSMIT_REQUEST) then
+      retransmit_from(retransmit_from_id % MAX_PACKET_ID)
+    end
+
+    if flag_set(flags, FLAG_ACK_REPLY) then
+      handle_ack(ack_packet_id)
+    end
+
+    if flag_set(flags, FLAG_ACK_REQUEST) then
+      last_remote_packet_id = remote_packet_id
+      send_ack(remote_packet_id)
+
+      if length > 12 then
+        parse_commands(string.sub(data, 13, length))
+      end
+    end
+  end
+
+  timer.EventHandler = function()
+    seconds_since_receive = seconds_since_receive + 1
+
+    for _, packet in ipairs(in_flight) do
+      packet.age = packet.age + 1
+      if packet.age >= 1 then
+        if packet.retries >= 10 then
+          set_status("Command timeout; reconnecting")
+          connect()
+          return
+        end
+        packet.age = 0
+        packet.retries = packet.retries + 1
+        send_raw(packet.packet)
+      end
+    end
+
+    if not established and seconds_since_receive >= 3 then
+      connect()
+      return
+    end
+
+    if established and seconds_since_receive >= 5 then
+      set_status("Connection timeout; reconnecting")
+      connect()
+    end
+  end
+
+  local function is_pressed(control)
+    if control.Boolean ~= nil then
+      return control.Boolean
+    end
+    if control.Value ~= nil then
+      return control.Value > 0
+    end
+    return true
+  end
+
+  local function bind_button(name, handler)
+    local control = ctl(name)
+    if control then
+      control.EventHandler = function(c)
+        if suppress_events then
+          return
+        end
+        if is_pressed(c) then
+          handler()
+        end
+      end
+    end
+  end
+
+  local function bind_select_button(name, handler)
+    local control = ctl(name)
+    if control then
+      control.EventHandler = function()
+        if suppress_events then
+          return
+        end
+        handler()
+      end
+    end
+  end
+
+  local function bind_toggle(name, handler)
+    local control = ctl(name)
+    if control then
+      control.EventHandler = function(c)
+        if suppress_events then
+          return
+        end
+        handler(is_pressed(c))
+      end
+    end
+  end
+
+  local function control_number(name, fallback)
+    local control = ctl(name)
+    if control then
+      if control.Value ~= nil then
+        return tonumber(control.Value) or fallback
+      end
+      if control.String ~= nil and trim(control.String) ~= "" then
+        return tonumber(trim(control.String)) or fallback
+      end
+    end
+    return fallback
+  end
+
+  local function bind_number(name, handler)
+    local control = ctl(name)
+    if control then
+      control.EventHandler = function()
+        if suppress_events then
+          return
+        end
+        handler(control_number(name, 0))
+      end
+    end
+  end
+
+  local function bind_text(name, handler)
+    local control = ctl(name)
+    if control then
+      control.EventHandler = function(c)
+        if suppress_events then
+          return
+        end
+        handler(c.String or "")
+      end
+    end
+  end
+
+  local ip_control = ctl("IPAddress")
+  if ip_control then
+    if ip_control.String == "" and trim(DEFAULT_IP) ~= "" then
+      ip_control.String = DEFAULT_IP
+    end
+    ip_control.EventHandler = function()
+      if established then
+        connect()
+      end
+    end
+  end
+
+  bind_button("Connect", connect)
+  bind_button("Cut", send_cut)
+  bind_button("Auto", send_auto)
+  bind_button("SetPreviewSource", function()
+    send_preview(clamp_int(control_number("PreviewSourceID", preview_source or 1), 0, 65535))
+  end)
+  bind_button("SetProgramSource", function()
+    send_program(clamp_int(control_number("ProgramSourceID", program_source or 1), 0, 65535))
+  end)
+  bind_button("TransitionMix", function()
+    send_transition_style(0)
+  end)
+  bind_button("TransitionDip", function()
+    send_transition_style(1)
+  end)
+  bind_button("TransitionWipe", function()
+    send_transition_style(2)
+  end)
+  bind_toggle("PreviewTransition", send_preview_transition)
+  bind_number("MixRate", send_mix_rate)
+  bind_number("DipRate", send_dip_rate)
+  bind_number("DipInput", send_dip_input)
+  bind_number("WipeRate", send_wipe_rate)
+  bind_button("FadeToBlack", send_fade_to_black)
+  bind_number("FadeToBlackRate", send_fade_to_black_rate)
+  bind_text("FadeToBlackRateTimecode", send_fade_to_black_rate_timecode)
+  bind_button("SetAuxSource", function()
+    send_aux_source(clamp_int(control_number("AuxSourceID", aux_source or 1), 0, 65535))
+  end)
+
+  for index = 1, INPUT_COUNT do
+    bind_select_button("Preview" .. index, function()
+      send_preview(index)
+      update_feedback()
+    end)
+    bind_select_button("Program" .. index, function()
+      send_program(index)
+      update_feedback()
+    end)
+    bind_button("AuxInput" .. index, function()
+      send_aux_source(index)
+    end)
+  end
+
+  for index = 1, MAX_DSK do
+    bind_toggle("DSK" .. index .. "OnAir", function(enabled)
+      send_dsk_on_air(index, enabled)
+    end)
+    bind_toggle("DSK" .. index .. "Tie", function(enabled)
+      send_dsk_tie(index, enabled)
+    end)
+    bind_button("DSK" .. index .. "Auto", function()
+      send_dsk_auto(index)
+    end)
+    bind_number("DSK" .. index .. "Rate", function(rate)
+      send_dsk_rate(index, rate)
+    end)
+  end
+
+  bind_number("AudioMasterGain", send_audio_master_gain)
+  bind_number("AudioMonitorGain", send_audio_monitor_gain)
+  bind_toggle("AudioMonitorMute", send_audio_monitor_mute)
+
+  for index = 1, MAX_AUDIO_INPUTS do
+    bind_number("Audio" .. index .. "Gain", function(gain)
+      send_audio_input_gain(index, gain)
+    end)
+    bind_select_button("Audio" .. index .. "Off", function()
+      send_audio_input_mix_option(index, 0)
+    end)
+    bind_select_button("Audio" .. index .. "On", function()
+      send_audio_input_mix_option(index, 1)
+    end)
+    bind_select_button("Audio" .. index .. "AFV", function()
+      send_audio_input_mix_option(index, 2)
+    end)
+  end
+
+  bind_button("MacroStop", send_macro_stop)
+  for index = 1, MAX_MACRO_BUTTONS do
+    bind_button("Macro" .. index .. "Run", function()
+      send_macro_run(index)
+    end)
+  end
+
+  update_feedback()
+  set_connected(false)
+  set_status("Ready")
+
+  if AUTO_CONNECT then
+    connect()
+  end
+end

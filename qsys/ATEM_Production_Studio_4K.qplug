@@ -1,0 +1,677 @@
+-- Blackmagic Design ATEM Production Studio 4K control plugin for Q-SYS.
+-- Basic switcher control: Program, Preview, Cut, Auto and feedback.
+
+DEVICE_NAME = "ATEM Production Studio 4K"
+MAX_INPUTS = 8
+DEFAULT_ATEM_IP = ""
+DEFAULT_ATEM_PORT = 9910
+DEFAULT_ME = 0
+
+Color = {
+  Accent = { 242, 89, 0 },
+  Background = { 54, 57, 62 },
+  Panel = { 35, 38, 42 },
+  Text = { 255, 255, 255 },
+  MutedText = { 185, 190, 196 },
+  White = { 255, 255, 255 },
+  Black = { 0, 0, 0 },
+  Green = { 0, 220, 90 },
+  Red = { 215, 50, 50 },
+  Blue = { 52, 137, 235 },
+  Grey = { 95, 99, 105 },
+  DarkGrey = { 28, 30, 33 }
+}
+
+PluginInfo = {
+  Name = "Video~Blackmagic Design~ATEM Production Studio 4K",
+  Version = "1.3.1",
+  BuildVersion = "1.3.1.0",
+  Id = "9c6e490d-347f-4cf7-9b81-58b7391e00a4",
+  Author = "NXD",
+  Description = "Basic UDP control for Blackmagic Design ATEM Production Studio 4K.",
+  Manufacturer = "Blackmagic Design",
+  Model = DEVICE_NAME,
+  Type = Reflect and Reflect.Types.Control or 0,
+  ExcludeLicense = true
+}
+
+local function prop_value(props, name, fallback)
+  if props and props[name] and props[name].Value ~= nil then
+    return props[name].Value
+  end
+  return fallback
+end
+
+local function clamp_integer(value, min_value, max_value)
+  value = tonumber(value) or min_value
+  value = math.floor(value)
+  if value < min_value then
+    return min_value
+  end
+  if value > max_value then
+    return max_value
+  end
+  return value
+end
+
+local function input_count_from_props(props)
+  return clamp_integer(prop_value(props, "Input Count", MAX_INPUTS), 1, MAX_INPUTS)
+end
+
+function GetColor(props)
+  return Color.Accent
+end
+
+function GetPrettyName(props)
+  return DEVICE_NAME .. " " .. PluginInfo.Version
+end
+
+function GetProperties()
+  local props = {}
+  table.insert(props, { Name = "Default ATEM IP", Type = "string", Value = DEFAULT_ATEM_IP })
+  table.insert(props, { Name = "Default Local IP", Type = "string", Value = "" })
+  table.insert(props, { Name = "ATEM Port", Type = "integer", Min = 1, Max = 65535, Value = DEFAULT_ATEM_PORT })
+  table.insert(props, { Name = "M/E", Type = "integer", Min = 0, Max = 3, Value = DEFAULT_ME })
+  table.insert(props, { Name = "Input Count", Type = "integer", Min = 1, Max = MAX_INPUTS, Value = MAX_INPUTS })
+  table.insert(props, { Name = "Auto Connect", Type = "boolean", Value = false })
+  return props
+end
+
+function GetControls(props)
+  local ctrls = {}
+  local input_count = input_count_from_props(props)
+
+  table.insert(ctrls, { Name = "IPAddress", ControlType = "Text", UserPin = true, PinStyle = "Both", Count = 1 })
+  table.insert(ctrls, { Name = "Connect", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "Connected", ControlType = "Indicator", IndicatorType = "Led", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "Status", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "ProgramSource", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+  table.insert(ctrls, { Name = "PreviewSource", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+
+  for index = 1, input_count do
+    table.insert(ctrls, { Name = "Input" .. index .. "Label", ControlType = "Text", UserPin = true, PinStyle = "Output", Count = 1 })
+    table.insert(ctrls, { Name = "Preview" .. index, ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+    table.insert(ctrls, { Name = "Program" .. index, ControlType = "Button", ButtonType = "Toggle", UserPin = true, PinStyle = "Both", Count = 1 })
+  end
+
+  table.insert(ctrls, { Name = "Cut", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+  table.insert(ctrls, { Name = "Auto", ControlType = "Button", ButtonType = "Momentary", UserPin = true, PinStyle = "Input", Count = 1 })
+
+  return ctrls
+end
+
+function GetControlLayout(props)
+  local layout = {}
+  local graphics = {}
+  local input_count = input_count_from_props(props)
+  local width = 560
+  local height = 148 + (input_count * 32) + 58
+  local row_top = 136
+
+  table.insert(graphics, { Type = "GroupBox", Position = { 0, 0 }, Size = { width, height }, Fill = Color.Background, StrokeColor = Color.DarkGrey, StrokeWidth = 1, CornerRadius = 0 })
+  table.insert(graphics, { Type = "Label", Text = "ATEM Production Studio 4K", Position = { 18, 12 }, Size = { 270, 24 }, Color = Color.Text, FontSize = 14, IsBold = true, HTextAlign = "Left" })
+  table.insert(graphics, { Type = "Label", Text = "UDP 9910", Position = { 466, 14 }, Size = { 76, 18 }, Color = Color.MutedText, FontSize = 9, HTextAlign = "Right" })
+
+  table.insert(graphics, { Type = "GroupBox", Text = "Connection", Position = { 12, 44 }, Size = { 536, 76 }, Fill = Color.Panel, StrokeColor = Color.Grey, StrokeWidth = 1, CornerRadius = 4, Color = Color.Text, FontSize = 9, IsBold = true })
+  table.insert(graphics, { Type = "Label", Text = "ATEM IP", Position = { 24, 66 }, Size = { 64, 18 }, Color = Color.MutedText, FontSize = 9, HTextAlign = "Right" })
+  table.insert(graphics, { Type = "Label", Text = "PGM", Position = { 402, 66 }, Size = { 36, 18 }, Color = Color.MutedText, FontSize = 9, HTextAlign = "Right" })
+  table.insert(graphics, { Type = "Label", Text = "PVW", Position = { 402, 90 }, Size = { 36, 18 }, Color = Color.MutedText, FontSize = 9, HTextAlign = "Right" })
+
+  layout["IPAddress"] = { PrettyName = "Connection~ATEM IP", Style = "Text", Position = { 94, 64 }, Size = { 104, 18 }, Fill = Color.White, FontSize = 9, HTextAlign = "Left", VTextAlign = "Center" }
+  layout["Connect"] = { PrettyName = "Connection~Connect", Style = "Button", ButtonStyle = "Momentary", Legend = "Connect", Position = { 94, 88 }, Size = { 104, 22 }, Color = Color.Accent, OffColor = Color.Grey, UnlinkOffColor = true, StrokeWidth = 0, FontSize = 9 }
+  layout["Connected"] = { PrettyName = "Connection~Connected", Style = "LED", Position = { 204, 91 }, Size = { 16, 16 }, Color = Color.Green, OffColor = Color.Red, UnlinkOffColor = true, CornerRadius = 8 }
+  layout["Status"] = { PrettyName = "Connection~Status", Style = "Text", Position = { 230, 89 }, Size = { 144, 18 }, Fill = Color.White, IsReadOnly = true, FontSize = 9, HTextAlign = "Left", VTextAlign = "Center" }
+  layout["ProgramSource"] = { PrettyName = "Feedback~Program Source", Style = "Text", Position = { 444, 64 }, Size = { 54, 18 }, Fill = Color.White, IsReadOnly = true, FontSize = 9, HTextAlign = "Center", VTextAlign = "Center" }
+  layout["PreviewSource"] = { PrettyName = "Feedback~Preview Source", Style = "Text", Position = { 444, 88 }, Size = { 54, 18 }, Fill = Color.White, IsReadOnly = true, FontSize = 9, HTextAlign = "Center", VTextAlign = "Center" }
+
+  table.insert(graphics, { Type = "GroupBox", Text = "Switcher", Position = { 12, 126 }, Size = { 536, 24 + (input_count * 32) }, Fill = Color.Panel, StrokeColor = Color.Grey, StrokeWidth = 1, CornerRadius = 4, Color = Color.Text, FontSize = 9, IsBold = true })
+  table.insert(graphics, { Type = "Label", Text = "Input", Position = { 26, row_top + 2 }, Size = { 130, 18 }, Color = Color.MutedText, FontSize = 9, HTextAlign = "Left" })
+  table.insert(graphics, { Type = "Label", Text = "Preview", Position = { 282, row_top + 2 }, Size = { 72, 18 }, Color = Color.MutedText, FontSize = 9, HTextAlign = "Center" })
+  table.insert(graphics, { Type = "Label", Text = "Program", Position = { 380, row_top + 2 }, Size = { 72, 18 }, Color = Color.MutedText, FontSize = 9, HTextAlign = "Center" })
+
+  for index = 1, input_count do
+    local y = row_top + 22 + ((index - 1) * 32)
+    table.insert(graphics, { Type = "Label", Text = tostring(index), Position = { 28, y }, Size = { 22, 22 }, Color = Color.Text, FontSize = 9, HTextAlign = "Center", VTextAlign = "Center" })
+    layout["Input" .. index .. "Label"] = { PrettyName = "Inputs~Input " .. index .. " Label", Style = "Text", Position = { 56, y }, Size = { 188, 22 }, Fill = Color.White, IsReadOnly = true, FontSize = 9, HTextAlign = "Left", VTextAlign = "Center" }
+    layout["Preview" .. index] = { PrettyName = "Preview~Input " .. index, Style = "Button", ButtonStyle = "Toggle", Legend = "PVW " .. index, Position = { 282, y }, Size = { 72, 22 }, Color = Color.Blue, OffColor = Color.Grey, UnlinkOffColor = true, StrokeWidth = 0, FontSize = 9 }
+    layout["Program" .. index] = { PrettyName = "Program~Input " .. index, Style = "Button", ButtonStyle = "Toggle", Legend = "PGM " .. index, Position = { 380, y }, Size = { 72, 22 }, Color = Color.Accent, OffColor = Color.Grey, UnlinkOffColor = true, StrokeWidth = 0, FontSize = 9 }
+  end
+
+  local action_y = row_top + 28 + (input_count * 32)
+  layout["Cut"] = { PrettyName = "Transition~Cut", Style = "Button", ButtonStyle = "Momentary", Legend = "Cut", Position = { 282, action_y }, Size = { 72, 28 }, Color = Color.Accent, OffColor = Color.Grey, UnlinkOffColor = true, StrokeWidth = 0, FontSize = 10, IsBold = true }
+  layout["Auto"] = { PrettyName = "Transition~Auto", Style = "Button", ButtonStyle = "Momentary", Legend = "Auto", Position = { 380, action_y }, Size = { 72, 28 }, Color = Color.Accent, OffColor = Color.Grey, UnlinkOffColor = true, StrokeWidth = 0, FontSize = 10, IsBold = true }
+
+  return layout, graphics
+end
+
+if Controls then
+  local function runtime_prop(name, fallback)
+    if Properties and Properties[name] and Properties[name].Value ~= nil then
+      return Properties[name].Value
+    end
+    return fallback
+  end
+
+  local ATEM_PORT = clamp_integer(runtime_prop("ATEM Port", DEFAULT_ATEM_PORT), 1, 65535)
+  local DEFAULT_IP = tostring(runtime_prop("Default ATEM IP", DEFAULT_ATEM_IP))
+  local DEFAULT_LOCAL_IP = tostring(runtime_prop("Default Local IP", ""))
+  local DEFAULT_ME = clamp_integer(runtime_prop("M/E", DEFAULT_ME), 0, 3)
+  local INPUT_COUNT = clamp_integer(runtime_prop("Input Count", MAX_INPUTS), 1, MAX_INPUTS)
+  local AUTO_CONNECT = runtime_prop("Auto Connect", false) == true
+
+  local FLAG_ACK_REQUEST = 1
+  local FLAG_NEW_SESSION_ID = 2
+  local FLAG_RETRANSMIT_REQUEST = 8
+  local FLAG_ACK_REPLY = 16
+  local MAX_PACKET_ID = 32768
+
+  local CONNECT_HELLO = string.char(
+    0x10, 0x14, 0x53, 0xab, 0x00, 0x00, 0x00, 0x00, 0x00, 0x3a,
+    0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+  )
+
+  local socket = UdpSocket.New()
+  local timer = Timer.New()
+
+  local socket_open = false
+  local socket_open_ip = nil
+  local session_id = 0
+  local established = false
+  local next_send_packet_id = 1
+  local last_remote_packet_id = 0
+  local seconds_since_receive = 999
+  local in_flight = {}
+  local program_source = nil
+  local preview_source = nil
+  local input_labels = {}
+  local suppress_events = false
+
+  local function trim(value)
+    if value == nil then
+      return ""
+    end
+    return tostring(value):match("^%s*(.-)%s*$")
+  end
+
+  local function ctl(name)
+    if Controls and Controls[name] then
+      return Controls[name]
+    end
+    return nil
+  end
+
+  local function set_prop(name, prop, value)
+    local control = ctl(name)
+    if control then
+      pcall(function()
+        control[prop] = value
+      end)
+    end
+  end
+
+  local function set_status(message)
+    set_prop("Status", "String", message)
+    print("ATEM: " .. message)
+  end
+
+  local function set_connected(value)
+    set_prop("Connected", "Boolean", value)
+    set_prop("Connected", "Value", value and 1 or 0)
+  end
+
+  local function set_bool(name, value)
+    set_prop(name, "Boolean", value)
+    set_prop(name, "Value", value and 1 or 0)
+  end
+
+  local function set_number(name, value)
+    if value == nil then
+      return
+    end
+    set_prop(name, "Value", value)
+    set_prop(name, "String", tostring(value))
+  end
+
+  local function update_feedback()
+    suppress_events = true
+    set_number("ProgramSource", program_source)
+    set_number("PreviewSource", preview_source)
+
+    for index = 1, INPUT_COUNT do
+      set_prop("Input" .. index .. "Label", "String", input_labels[index] or ("Input " .. index))
+      set_bool("Preview" .. index, preview_source == index)
+      set_bool("Program" .. index, program_source == index)
+    end
+    suppress_events = false
+  end
+
+  local function u16be(value)
+    value = value % 65536
+    return string.char(math.floor(value / 256), value % 256)
+  end
+
+  local function read_u16be(data, pos)
+    local high = string.byte(data, pos) or 0
+    local low = string.byte(data, pos + 1) or 0
+    return high * 256 + low
+  end
+
+  local function read_u8(data, pos)
+    return string.byte(data, pos) or 0
+  end
+
+  local function read_ascii(data, pos, len)
+    return string.sub(data, pos, pos + len - 1)
+  end
+
+  local function read_cstring(data, pos, len)
+    local raw = string.sub(data, pos, pos + len - 1)
+    local zero = string.find(raw, "\0", 1, true)
+    if zero then
+      return string.sub(raw, 1, zero - 1)
+    end
+    return raw
+  end
+
+  local function packet_id_after(value)
+    value = value + 1
+    if value >= MAX_PACKET_ID then
+      return 0
+    end
+    return value
+  end
+
+  local function flag_set(flags, flag)
+    return math.floor(flags / flag) % 2 == 1
+  end
+
+  local function is_packet_covered_by_ack(ack_id, packet_id)
+    local tolerance = MAX_PACKET_ID / 2
+    local shortly_before = packet_id < ack_id and packet_id + tolerance > ack_id
+    local shortly_after = packet_id > ack_id and packet_id < ack_id + tolerance
+    local before_wrap = packet_id > ack_id + tolerance
+    return packet_id == ack_id or ((shortly_before or before_wrap) and not shortly_after)
+  end
+
+  local function atem_ip()
+    local ip_control = ctl("IPAddress")
+    if ip_control and ip_control.String and trim(ip_control.String) ~= "" then
+      return trim(ip_control.String)
+    end
+    return trim(DEFAULT_IP)
+  end
+
+  local function local_ip()
+    if trim(DEFAULT_LOCAL_IP) ~= "" then
+      return trim(DEFAULT_LOCAL_IP)
+    end
+    return nil
+  end
+
+  local function open_socket()
+    local ip = local_ip()
+    if socket_open and socket_open_ip == ip then
+      return true
+    end
+
+    if socket_open then
+      pcall(function()
+        socket:Close()
+      end)
+      socket_open = false
+    end
+
+    local ok, err = pcall(function()
+      socket:Open(ip, nil)
+    end)
+
+    if not ok then
+      ok, err = pcall(function()
+        socket:Open(ip, 0)
+      end)
+    end
+
+    if not ok then
+      set_status("UDP open failed: " .. tostring(err))
+      return false
+    end
+
+    socket_open = true
+    socket_open_ip = ip
+    return true
+  end
+
+  local function send_raw(data)
+    local target_ip = atem_ip()
+    if target_ip == "" then
+      set_status("ATEM IP required")
+      return
+    end
+
+    if not open_socket() then
+      return
+    end
+
+    local ok, err = pcall(function()
+      socket:Send(target_ip, ATEM_PORT, data)
+    end)
+
+    if ok then
+      return
+    end
+
+    socket_open = false
+    if open_socket() then
+      ok, err = pcall(function()
+        socket:Send(target_ip, ATEM_PORT, data)
+      end)
+    end
+
+    if not ok then
+      set_status("UDP send failed: " .. tostring(err))
+    end
+  end
+
+  local function send_ack(packet_id)
+    local opcode_and_length = FLAG_ACK_REPLY * 2048 + 12
+    local packet =
+      u16be(opcode_and_length) ..
+      u16be(session_id) ..
+      u16be(packet_id) ..
+      u16be(0) ..
+      u16be(0) ..
+      u16be(0)
+
+    send_raw(packet)
+  end
+
+  local function make_command(name, payload)
+    return u16be(#payload + 8) .. u16be(0) .. name .. payload
+  end
+
+  local function send_command_payload(payload)
+    if not established then
+      set_status("Not connected")
+      return
+    end
+
+    local packet_id = next_send_packet_id
+    next_send_packet_id = packet_id_after(next_send_packet_id)
+
+    local total_length = #payload + 12
+    local opcode_and_length = FLAG_ACK_REQUEST * 2048 + total_length
+    local packet =
+      u16be(opcode_and_length) ..
+      u16be(session_id) ..
+      u16be(0) ..
+      u16be(0) ..
+      u16be(0) ..
+      u16be(packet_id) ..
+      payload
+
+    table.insert(in_flight, {
+      packet_id = packet_id,
+      packet = packet,
+      age = 0,
+      retries = 0
+    })
+
+    send_raw(packet)
+  end
+
+  local function send_program(source)
+    local payload = make_command("CPgI", string.char(DEFAULT_ME, 0) .. u16be(source))
+    send_command_payload(payload)
+  end
+
+  local function send_preview(source)
+    local payload = make_command("CPvI", string.char(DEFAULT_ME, 0) .. u16be(source))
+    send_command_payload(payload)
+  end
+
+  local function send_cut()
+    local payload = make_command("DCut", string.char(DEFAULT_ME, 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function send_auto()
+    local payload = make_command("DAut", string.char(DEFAULT_ME, 0, 0, 0))
+    send_command_payload(payload)
+  end
+
+  local function handle_ack(ack_packet_id)
+    local remaining = {}
+    for _, packet in ipairs(in_flight) do
+      if not is_packet_covered_by_ack(ack_packet_id, packet.packet_id) then
+        table.insert(remaining, packet)
+      end
+    end
+    in_flight = remaining
+  end
+
+  local function retransmit_from(from_packet_id)
+    for _, packet in ipairs(in_flight) do
+      if packet.packet_id == from_packet_id or not is_packet_covered_by_ack(from_packet_id, packet.packet_id) then
+        packet.age = 0
+        packet.retries = packet.retries + 1
+        send_raw(packet.packet)
+      end
+    end
+  end
+
+  local function parse_commands(payload)
+    local pos = 1
+
+    while pos + 7 <= #payload do
+      local command_length = read_u16be(payload, pos)
+      if command_length < 8 or pos + command_length - 1 > #payload then
+        return
+      end
+
+      local name = read_ascii(payload, pos + 4, 4)
+      local raw = string.sub(payload, pos + 8, pos + command_length - 1)
+
+      if name == "PrgI" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          program_source = read_u16be(raw, 3)
+          update_feedback()
+        end
+      elseif name == "PrvI" then
+        local me = read_u8(raw, 1)
+        if me == DEFAULT_ME then
+          preview_source = read_u16be(raw, 3)
+          update_feedback()
+        end
+      elseif name == "InPr" then
+        local input_id = read_u16be(raw, 1)
+        if input_id >= 1 and input_id <= INPUT_COUNT then
+          local long_name = read_cstring(raw, 3, 20)
+          local short_name = read_cstring(raw, 23, 4)
+          input_labels[input_id] = long_name ~= "" and long_name or short_name
+          update_feedback()
+        end
+      end
+
+      pos = pos + command_length
+    end
+  end
+
+  local function reset_connection()
+    session_id = 0
+    established = false
+    next_send_packet_id = 1
+    last_remote_packet_id = 0
+    seconds_since_receive = 0
+    in_flight = {}
+    set_connected(false)
+  end
+
+  local function connect()
+    local target_ip = atem_ip()
+    if target_ip == "" then
+      set_status("ATEM IP required")
+      return
+    end
+
+    reset_connection()
+    set_status("Connecting to " .. target_ip .. ":" .. ATEM_PORT)
+    send_raw(CONNECT_HELLO)
+    timer:Start(1)
+  end
+
+  local function disconnect()
+    reset_connection()
+    timer:Stop()
+    set_status("Disconnected")
+  end
+
+  socket.EventHandler = function(_, packet)
+    local data = packet.Data
+    seconds_since_receive = 0
+
+    if #data < 12 then
+      return
+    end
+
+    local length = read_u16be(data, 1) % 2048
+    if length ~= #data then
+      return
+    end
+
+    local flags = math.floor(read_u8(data, 1) / 8)
+    session_id = read_u16be(data, 3)
+    local ack_packet_id = read_u16be(data, 5)
+    local retransmit_from_id = read_u16be(data, 7)
+    local remote_packet_id = read_u16be(data, 11)
+
+    if flag_set(flags, FLAG_NEW_SESSION_ID) then
+      established = true
+      last_remote_packet_id = remote_packet_id
+      send_ack(remote_packet_id)
+      set_connected(true)
+      set_status("Connected to ATEM")
+      return
+    end
+
+    if not established then
+      return
+    end
+
+    if flag_set(flags, FLAG_RETRANSMIT_REQUEST) then
+      retransmit_from(retransmit_from_id % MAX_PACKET_ID)
+    end
+
+    if flag_set(flags, FLAG_ACK_REPLY) then
+      handle_ack(ack_packet_id)
+    end
+
+    if flag_set(flags, FLAG_ACK_REQUEST) then
+      last_remote_packet_id = remote_packet_id
+      send_ack(remote_packet_id)
+
+      if length > 12 then
+        parse_commands(string.sub(data, 13, length))
+      end
+    end
+  end
+
+  timer.EventHandler = function()
+    seconds_since_receive = seconds_since_receive + 1
+
+    for _, packet in ipairs(in_flight) do
+      packet.age = packet.age + 1
+      if packet.age >= 1 then
+        if packet.retries >= 10 then
+          set_status("Command timeout; reconnecting")
+          connect()
+          return
+        end
+        packet.age = 0
+        packet.retries = packet.retries + 1
+        send_raw(packet.packet)
+      end
+    end
+
+    if not established and seconds_since_receive >= 3 then
+      connect()
+      return
+    end
+
+    if established and seconds_since_receive >= 5 then
+      set_status("Connection timeout; reconnecting")
+      connect()
+    end
+  end
+
+  local function is_pressed(control)
+    if control.Boolean ~= nil then
+      return control.Boolean
+    end
+    if control.Value ~= nil then
+      return control.Value > 0
+    end
+    return true
+  end
+
+  local function bind_button(name, handler)
+    local control = ctl(name)
+    if control then
+      control.EventHandler = function(c)
+        if suppress_events then
+          return
+        end
+        if is_pressed(c) then
+          handler()
+        end
+      end
+    end
+  end
+
+  local function bind_select_button(name, handler)
+    local control = ctl(name)
+    if control then
+      control.EventHandler = function()
+        if suppress_events then
+          return
+        end
+        handler()
+      end
+    end
+  end
+
+  local ip_control = ctl("IPAddress")
+  if ip_control then
+    if ip_control.String == "" and trim(DEFAULT_IP) ~= "" then
+      ip_control.String = DEFAULT_IP
+    end
+    ip_control.EventHandler = function()
+      if established then
+        connect()
+      end
+    end
+  end
+
+  bind_button("Connect", connect)
+  bind_button("Cut", send_cut)
+  bind_button("Auto", send_auto)
+
+  for index = 1, INPUT_COUNT do
+    bind_select_button("Preview" .. index, function()
+      send_preview(index)
+      update_feedback()
+    end)
+    bind_select_button("Program" .. index, function()
+      send_program(index)
+      update_feedback()
+    end)
+  end
+
+  update_feedback()
+  set_connected(false)
+  set_status("Ready")
+
+  if AUTO_CONNECT then
+    connect()
+  end
+end
