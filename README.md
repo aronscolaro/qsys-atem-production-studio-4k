@@ -1,24 +1,43 @@
 # ATEM Production Studio 4K for Q-SYS
 
-<!-- current-main-package -->
-**Developed by Aron Scolaro** · [GPLv3](LICENSE) · Version 1.4.6 · Basic 1.3.3
+![Suite 1.4.6](docs/badges/suite.svg) ![Basic 1.3.3](docs/badges/basic.svg) ![Q-SYS Designer 10.5.1 F6](docs/badges/designer.svg) [![License GPLv3](docs/badges/license.svg)](LICENSE)
 
-[Download the current Q-SYS package](https://github.com/aronscolaro/qsys-atem-production-studio-4k/raw/refs/heads/main/downloads/qsys-atem-production-studio-4k.zip) · [SHA-256](downloads/SHA256SUMS.txt)
+Control a Blackmagic ATEM Production Studio 4K over UDP. Choose **Basic** for an eight-source switcher or **Control Suite** for audio, downstream keyers, AUX and macros.
 
-Install the files in `Plugins/`. The archive includes the corresponding editable code in `Source/`. Install only one format for each plugin ID.
+[![Download Q-SYS ZIP](docs/badges/download.svg)](https://github.com/aronscolaro/qsys-atem-production-studio-4k/raw/refs/heads/main/downloads/qsys-atem-production-studio-4k.zip)　[SHA-256](downloads/SHA256SUMS.txt)　·　**Developed by Aron Scolaro**　·　[aronscolaro.com](https://aronscolaro.com)
 
-Both panels request an ATEM IP on startup if no target is configured. Clearing the last available address cancels connection attempts and clears the connected LED. Enter an address and press Connect to start again.
+![Production Studio Control Suite with switcher, DSK, AUX and macros](docs/images/atem-production-suite-01-switcher.png)
 
-The Control Suite now shows equally sized PGM and PVW feedback fields inside the right margin. The simplified panel also includes author and license credits.
+Control Suite groups preview, program and transitions on the Switcher page. The connection area is waiting for an address.
 
-Control a Blackmagic Design ATEM Production Studio 4K directly from Q-SYS Designer 10.2 and a compatible Core. This repository includes the Control Suite, a simplified plugin and Control Script, and a local CLI.
+Both editions start disconnected without a target. Clearing the last configured address stops connection attempts and resets the connected indicator.
+
+## Panels and properties
+
+Captured in Q-SYS Designer 10.5.1 on Windows in local emulation (F6).
+
+<details>
+<summary>Control Suite properties</summary>
+
+![Control Suite properties including transition frame rate](docs/images/atem-production-suite-properties.png)
+
+</details>
+
+<details>
+<summary>Basic panel and properties</summary>
+
+![Basic eight-input panel with preview, program, Cut and Auto](docs/images/atem-production-basic-01-setup.png)
+
+![Basic properties for address, port, M/E and input count](docs/images/atem-production-basic-properties.png)
+
+</details>
 
 ## Install
 
-1. Extract the plugin package linked above and select the .qplugx in the Plugins folder.
+1. Extract the ZIP. Choose **Plugins/ATEM_Production_Studio_4K_Control_Suite.qplugx** for Control Suite or **Plugins/ATEM_Production_Studio_4K.qplug** for Basic.
 2. Install it in the Q-SYS Designer plugins folder and restart Designer.
-3. Add **Video → Blackmagic Design → ATEM Production Studio 4K Control Suite**.
-4. Open **Setup** and enter the switcher's IPv4 address before connecting. The default UDP port is 9910.
+3. Under **Video → Blackmagic Design**, add the chosen Production Studio component.
+4. Enter the switcher address in **Setup** on the Suite or **ATEM IP** on Basic. Use UDP 9910 unless the installation requires a different port.
 
 Use the optional **Default Local IP** property to select a Core network interface in a multi-NIC installation. **Auto Connect** connects when a valid address is configured.
 

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="106" height="24" viewBox="0 0 106 24" role="img" aria-label="Suite 1.4.6">
+  <title>Suite 1.4.6</title>
+  <rect width="106" height="24" rx="4" fill="#166b72"/>
+  <path fill="#273847" d="M4 0H53V24H4Q0 24 0 20V4Q0 0 4 0Z"/>
+  <g fill="white" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="26.5" y="16">Suite</text><text x="79.5" y="16" font-weight="bold">1.4.6</text>
+  </g>
+</svg>
