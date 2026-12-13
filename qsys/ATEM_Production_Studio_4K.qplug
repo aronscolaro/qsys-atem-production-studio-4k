@@ -1,3 +1,5 @@
+-- Developed by Aron Scolaro
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Blackmagic Design ATEM Production Studio 4K control plugin for Q-SYS.
 -- Basic switcher control: Program, Preview, Cut, Auto and feedback.
 
@@ -24,10 +26,10 @@ Color = {
 
 PluginInfo = {
   Name = "Video~Blackmagic Design~ATEM Production Studio 4K",
-  Version = "1.3.1",
-  BuildVersion = "1.3.1.0",
+  Version = "1.3.2",
+  BuildVersion = "1.3.2.0",
   Id = "9c6e490d-347f-4cf7-9b81-58b7391e00a4",
-  Author = "NXD",
+  Author = "Aron Scolaro (NXD)",
   Description = "Basic UDP control for Blackmagic Design ATEM Production Studio 4K.",
   Manufacturer = "Blackmagic Design",
   Model = DEVICE_NAME,
@@ -141,6 +143,8 @@ function GetControlLayout(props)
   layout["Cut"] = { PrettyName = "Transition~Cut", Style = "Button", ButtonStyle = "Momentary", Legend = "Cut", Position = { 282, action_y }, Size = { 72, 28 }, Color = Color.Accent, OffColor = Color.Grey, UnlinkOffColor = true, StrokeWidth = 0, FontSize = 10, IsBold = true }
   layout["Auto"] = { PrettyName = "Transition~Auto", Style = "Button", ButtonStyle = "Momentary", Legend = "Auto", Position = { 380, action_y }, Size = { 72, 28 }, Color = Color.Accent, OffColor = Color.Grey, UnlinkOffColor = true, StrokeWidth = 0, FontSize = 10, IsBold = true }
 
+  table.insert(graphics, { Type = "Label", Text = "Developed by Aron Scolaro  ·  GPLv3",
+    Position = { 18, action_y + 3 }, Size = { 256, 22 }, Color = Color.MutedText, FontSize = 10, HTextAlign = "Left" })
   return layout, graphics
 end
 

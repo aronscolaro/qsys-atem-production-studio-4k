@@ -1,10 +1,19 @@
 # ATEM Production Studio 4K for Q-SYS
 
+<!-- current-main-package -->
+**Developed by Aron Scolaro** · [GPLv3](LICENSE) · Version 1.4.5 · Basic 1.3.2
+
+[Download the current Q-SYS package](https://github.com/aronscolaro/qsys-atem-production-studio-4k/raw/refs/heads/main/downloads/qsys-atem-production-studio-4k.zip) · [SHA-256](downloads/SHA256SUMS.txt)
+
+Install the files in `Plugins/`. The archive includes the corresponding editable code in `Source/`. Install only one format for each plugin ID.
+
+The Control Suite now shows equally sized PGM and PVW feedback fields inside the right margin. The simplified panel also includes author and license credits.
+
 Control a Blackmagic Design ATEM Production Studio 4K directly from Q-SYS Designer 10.2 and a compatible Core. This repository includes the Control Suite, a simplified plugin and Control Script, and a local CLI.
 
 ## Install
 
-1. [Download the Control Suite plugin](https://github.com/aronscolaro/qsys-atem-production-studio-4k/releases/download/v1.4.4/ATEM_Production_Studio_4K_Control_Suite.qplugx).
+1. Extract the plugin package linked above and select the .qplugx in the Plugins folder.
 2. Install it in the Q-SYS Designer plugins folder and restart Designer.
 3. Add **Video → Blackmagic Design → ATEM Production Studio 4K Control Suite**.
 4. Open **Setup** and enter the switcher's IPv4 address before connecting. The default UDP port is 9910.

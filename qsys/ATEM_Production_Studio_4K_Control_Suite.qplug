@@ -1,3 +1,5 @@
+-- Developed by Aron Scolaro
+-- SPDX-License-Identifier: GPL-3.0-only
 -- Blackmagic Design ATEM Production Studio 4K Control Suite for Q-SYS.
 -- Direct UDP control for switcher, audio and setup pages.
 
@@ -36,8 +38,8 @@ Color = {
 
 PluginInfo = {
   Name = "Video~Blackmagic Design~ATEM Production Studio 4K Control Suite",
-  Version = "1.4.4",
-  BuildVersion = "1.4.4.0",
+  Version = "1.4.5",
+  BuildVersion = "1.4.5.0",
   Id = "47c664c9-46c8-4f65-9f62-7c0e66a1fd86",
   Author = "Aron Scolaro, Jota Soares",
   Description = "ATEM Production Studio 4K switcher and classic audio control. Developed by Aron Scolaro and Jota Soares. Supported by Nova_XD Technology Experience and AVXP Experience.",
@@ -311,10 +313,10 @@ function GetControlLayout(props)
       layout["Connected"] = { PrettyName = "Connection~Connected", Style = "LED", Position = { 964, 38 }, Size = { 16, 16 }, Color = Color.Green, OffColor = Color.Red, UnlinkOffColor = true, CornerRadius = 8 }
       text_control("Status", "Connection~Status", 988, 36, 112, 20, true)
 
-      label("PGM", 988, 62, 32, 18, 8, Color.Red, "Right")
-      text_control("ProgramSource", "Feedback~Program Source", 1026, 61, 34, 18, true)
-      label("PVW", 1062, 62, 32, 18, 8, Color.Green, "Right")
-      text_control("PreviewSource", "Feedback~Preview Source", 1098, 61, 22, 18, true)
+      label("PGM", 952, 62, 32, 18, 8, Color.Red, "Right")
+      text_control("ProgramSource", "Feedback~Program Source", 990, 61, 34, 18, true)
+      label("PVW", 1028, 62, 32, 18, 8, Color.Green, "Right")
+      text_control("PreviewSource", "Feedback~Preview Source", 1066, 61, 34, 18, true)
     end
   end
 
@@ -462,6 +464,8 @@ function GetControlLayout(props)
     draw_setup()
   end
 
+  label("Developed by Aron Scolaro  ·  GPLv3", 18, height - 29, 510, 20, 10, Color.MutedText, "Left")
+  label("Co-developer: Jota Soares", 590, height - 29, 510, 20, 10, Color.MutedText, "Right")
   return layout, graphics
 end
 
