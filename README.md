@@ -1,11 +1,13 @@
 # ATEM Production Studio 4K for Q-SYS
 
 <!-- current-main-package -->
-**Developed by Aron Scolaro** · [GPLv3](LICENSE) · Version 1.4.5 · Basic 1.3.2
+**Developed by Aron Scolaro** · [GPLv3](LICENSE) · Version 1.4.6 · Basic 1.3.3
 
 [Download the current Q-SYS package](https://github.com/aronscolaro/qsys-atem-production-studio-4k/raw/refs/heads/main/downloads/qsys-atem-production-studio-4k.zip) · [SHA-256](downloads/SHA256SUMS.txt)
 
 Install the files in `Plugins/`. The archive includes the corresponding editable code in `Source/`. Install only one format for each plugin ID.
+
+Both panels request an ATEM IP on startup if no target is configured. Clearing the last available address cancels connection attempts and clears the connected LED. Enter an address and press Connect to start again.
 
 The Control Suite now shows equally sized PGM and PVW feedback fields inside the right margin. The simplified panel also includes author and license credits.
 

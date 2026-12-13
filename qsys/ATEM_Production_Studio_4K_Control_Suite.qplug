@@ -38,8 +38,8 @@ Color = {
 
 PluginInfo = {
   Name = "Video~Blackmagic Design~ATEM Production Studio 4K Control Suite",
-  Version = "1.4.5",
-  BuildVersion = "1.4.5.0",
+  Version = "1.4.6",
+  BuildVersion = "1.4.6.0",
   Id = "47c664c9-46c8-4f65-9f62-7c0e66a1fd86",
   Author = "Aron Scolaro, Jota Soares",
   Description = "ATEM Production Studio 4K switcher and classic audio control. Developed by Aron Scolaro and Jota Soares. Supported by Nova_XD Technology Experience and AVXP Experience.",
@@ -503,6 +503,7 @@ if Controls then
   local socket_open_ip = nil
   local session_id = 0
   local established = false
+  local connecting = false
   local next_send_packet_id = 1
   local last_remote_packet_id = 0
   local seconds_since_receive = 999
@@ -1290,6 +1291,7 @@ if Controls then
   local function reset_connection()
     session_id = 0
     established = false
+    connecting = false
     next_send_packet_id = 1
     last_remote_packet_id = 0
     seconds_since_receive = 0
@@ -1298,13 +1300,15 @@ if Controls then
   end
 
   local function connect()
+    reset_connection()
     local target_ip = atem_ip()
     if target_ip == "" then
+      timer:Stop()
       set_status("ATEM IP required")
       return
     end
 
-    reset_connection()
+    connecting = true
     set_status("Connecting to " .. target_ip .. ":" .. ATEM_PORT)
     send_raw(CONNECT_HELLO)
     timer:Start(1)
@@ -1317,6 +1321,7 @@ if Controls then
   end
 
   socket.EventHandler = function(_, packet)
+    if not (connecting or established) then return end
     local data = packet.Data
     seconds_since_receive = 0
 
@@ -1336,7 +1341,7 @@ if Controls then
     local remote_packet_id = read_u16be(data, 11)
 
     if flag_set(flags, FLAG_NEW_SESSION_ID) then
-      established = true
+      established, connecting = true, false
       last_remote_packet_id = remote_packet_id
       send_ack(remote_packet_id)
       set_connected(true)
@@ -1367,6 +1372,7 @@ if Controls then
   end
 
   timer.EventHandler = function()
+    if not (connecting or established) then return end
     seconds_since_receive = seconds_since_receive + 1
 
     for _, packet in ipairs(in_flight) do
@@ -1485,8 +1491,10 @@ if Controls then
       ip_control.String = DEFAULT_IP
     end
     ip_control.EventHandler = function()
-      if established then
+      if established or connecting then
         connect()
+      else
+        set_status(atem_ip() == "" and "ATEM IP required" or "Ready to connect")
       end
     end
   end
@@ -1578,7 +1586,7 @@ if Controls then
 
   update_feedback()
   set_connected(false)
-  set_status("Ready")
+  set_status(atem_ip() == "" and "ATEM IP required" or "Ready to connect")
 
   if AUTO_CONNECT then
     connect()
